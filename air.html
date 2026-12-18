@@ -167,6 +167,15 @@ select.t-person{appearance:auto;min-height:44px}
 .rembtn{width:100%;min-height:44px;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--raise);font-family:var(--f-display);font-weight:700;font-size:1.05rem;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
 .t-big.left{color:var(--accent)}
 
+/* air rules */
+#airrules{min-width:0} #rulesform{display:grid;gap:14px;min-width:0}
+#rulesform h3{font-family:var(--f-display);font-size:1.05rem;letter-spacing:.05em;text-transform:uppercase;margin:0 0 8px}
+#rulesform .act{min-height:44px;font-size:1rem}
+#rulesform select,#rulesform .wide{width:100%;min-height:44px;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:6px 10px;text-align:left}
+#rulesform textarea{width:100%;min-height:70px;margin:6px 0;background:var(--raise);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;font-size:.9rem}
+#rulesform .tbx{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+#rulesform :disabled{opacity:.45} #rulesform .lock{color:var(--warn);font-weight:600;margin:0}
+
 /* team list */
 #team{min-width:0;grid-template-columns:minmax(0,1fr)} #tiles{grid-template-columns:minmax(0,1fr);min-width:0}
 #team .addrow{display:flex;gap:8px}
@@ -323,14 +332,20 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
     <summary>Table in use</summary>
     <div class="tsel"><select id="t-kind" aria-label="Table"><option value="std">Standard Air</option><option value="sur">SurDO₂</option></select><select id="t-depth" aria-label="Table depth"></select></div>
     <div class="tw" id="tview"></div>
-    <p class="hint" id="tnone" hidden>No air tables in the active rules profile. Load your profile file under Sat › Dive plan › Rules, or paste the tables there.</p>
+    <p class="hint" id="tnone" hidden>No air tables loaded. Load your rules file under Air rules below, or paste the tables there.</p>
     <p class="hint">Highlighted row: the row for the diver who has been down longest. Red rows are beyond the bottom-time limit for that depth.</p>
+  </details>
+
+  <details class="card" id="airrules">
+    <summary>Air rules</summary>
+    <div id="rulesform"></div>
+    <input type="file" id="ar-file" accept=".json,application/json" hidden>
   </details>
 
   <details class="card" id="settings">
     <summary>Settings</summary>
     <div class="set" id="setform"></div>
-    <p class="hint">Next table and row rule: an exact depth or bottom time moves to the next table and next row (15 m uses the 18 m table, 40 min uses the 45 min row). Turn this off to use the exact table and row instead. Air limits, timings and tables come from the active rules profile (Sat › Dive plan › Rules).</p>
+    <p class="hint">Next table and row rule: an exact depth or bottom time moves to the next table and next row (15 m uses the 18 m table, 40 min uses the 45 min row). Turn this off to use the exact table and row instead. Air limits, timings and tables are under Air rules.</p>
   </details>
 
   <details class="card">
@@ -351,31 +366,47 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
 <div id="toast" hidden></div>
 
 <script>
-/* ---------- air rules and tables: from the active rules profile on this phone (Sat › Dive plan › Rules) ----------
+/* ---------- air rules and tables: from the active profile under Air rules on this screen ----------
    No company's tables ship with the app.
    air.std[depth] rows: [bottom min (0 = unlimited), ascent s, one column per stop depth in air.stdStops, total s, repetitive possible 1/0]
    air.sur[depth] rows: [bottom min, ascent s, one column per stop in air.surStops, surface interval max min, O2 min at chamber depth, chamber ascent min, total s, post-dive interval h]
    air.ead[actual depth m][O2 % band] = equivalent air depth m
    air.nostop / air.btLimit: [[depth up to m, minutes], ...] */
 const MODEKEY='onpanel.mode';try{localStorage.setItem(MODEKEY,'air')}catch(e){}
-function loadRules(){try{const s=JSON.parse(localStorage.getItem('diveTimes.plan'));const r=s&&s.profiles&&s.profiles[s.active];
-  return r?{name:r.name||s.active,air:r.air||{}}:null}catch(e){return null}}
-const RULES=loadRules(),AR=(RULES&&RULES.air)||{};
+// Air keeps its own rules, separate from the Sat dive plan. Profiles: {id:{name,air:{...}}}.
+const RKEY='onpanel.air.rules';
 const objOr=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{},arrOr=(a,d)=>Array.isArray(a)&&a.length?a:d;
-const STD=objOr(AR.std),SUR=objOr(AR.sur),EAD=objOr(AR.ead);
-const HAS_STD=Object.keys(STD).length>0,HAS_SUR=Object.keys(SUR).length>0,HAS_EAD=Object.keys(EAD).length>0,HAS_TABLES=HAS_STD||HAS_SUR;
-const STD_STOPS=arrOr(AR.stdStops,[18,15,12,9,6,3]),SUR_STOPS=arrOr(AR.surStops,[15,12,9]);
-const HSE=arrOr(AR.btLimit,[]),NOSTOP=arrOr(AR.nostop,[]);
 const fin=v=>v!=null&&v!==''&&isFinite(v);
 // timings: the profile value, or the usual value when the profile leaves it blank (listed as "default" on screen)
 const TDEF={ascentRate:9,siNext:3,siMax:5,o2Period:25,airBreak:5,o2BreakFrom:30,chamberAsc:6,chamberDepth:12};
-const TV=k=>fin(AR[k])?+AR[k]:TDEF[k];
-const ASC_RATE=TV('ascentRate'),SI_NEXT=TV('siNext'),SI_MAX=TV('siMax'),O2_PER=TV('o2Period'),AIR_BRK=TV('airBreak'),O2_BRK_FROM=TV('o2BreakFrom'),CH_ASC=TV('chamberAsc'),CD=TV('chamberDepth');
-const PP_MAX=fin(AR.ppo2Max)?+AR.ppo2Max:null,AIR_MAX=fin(AR.airMax)?+AR.airMax:null;
-const OMITTED=AR.omitted||'Follow your omitted-decompression procedure.';
+const RNUM=['airMax','ppo2Max','ascentRate','siNext','siMax','chamberDepth','o2Period','airBreak','o2BreakFrom','chamberAsc'];
+const airData=a=>{a=objOr(a);return Object.keys(objOr(a.std)).length+Object.keys(objOr(a.sur)).length+Object.keys(objOr(a.ead)).length+arrOr(a.nostop,[]).length+arrOr(a.btLimit,[]).length+RNUM.filter(k=>fin(a[k])).length>0};
+// a clean copy of the air part of a profile; throws if a table does not have the right shape
+function cleanAir(a){a=objOr(a);const o={omitted:String(a.omitted||''),std:{},sur:{},ead:{}};for(const k of RNUM)o[k]=fin(a[k])?+a[k]:null;
+  const nums=(x,w)=>{if(!Array.isArray(x)||x.length!==w||x.some(v=>typeof v!=='number'||!isFinite(v)))throw 0;return x.slice()};
+  for(const[t,st,extra,dflt]of[['std','stdStops',4,[18,15,12,9,6,3]],['sur','surStops',7,[15,12,9]]]){const T=objOr(a[t]),n=Object.keys(T).length,S=arrOr(a[st],n?dflt:[]);o[st]=nums(S,S.length);
+    for(const d in T){if(!isFinite(+d)||!Array.isArray(T[d])||!T[d].length)throw 0;o[t][d]=T[d].map(x=>nums(x,S.length+extra))}}
+  const E=objOr(a.ead);for(const d in E){o.ead[d]={};for(const b in objOr(E[d])){if(!isFinite(+d)||!isFinite(+b)||typeof E[d][b]!=='number')throw 0;o.ead[d][b]=E[d][b]}}
+  o.nostop=arrOr(a.nostop,[]).map(x=>nums(x,2));o.btLimit=arrOr(a.btLimit,[]).map(x=>nums(x,2));return o}
+let RS={v:1,active:'',profiles:{}};
+(function(){try{const x=JSON.parse(localStorage.getItem(RKEY));if(x&&x.profiles){RS=x;return}}catch(e){}
+  // first run after the move: bring over the air rules that were kept with the Sat dive plan. The Sat copy is left as it was.
+  try{const x=JSON.parse(localStorage.getItem('diveTimes.plan')),P=objOr(x&&x.profiles);
+    for(const id in P)if(airData(P[id].air)){try{RS.profiles[id]={name:P[id].name||id,air:cleanAir(P[id].air)}}catch(e){}}
+    if(RS.profiles[x.active])RS.active=x.active;if(Object.keys(RS.profiles).length)rsave()}catch(e){}})();
+function rsave(){try{localStorage.setItem(RKEY,JSON.stringify(RS));return true}catch(e){return false}}
+let RULES,AR,STD,SUR,EAD,HAS_STD,HAS_SUR,HAS_EAD,HAS_TABLES,STD_STOPS,SUR_STOPS,HSE,NOSTOP,ASC_RATE,SI_NEXT,SI_MAX,O2_PER,AIR_BRK,O2_BRK_FROM,CH_ASC,CD,PP_MAX,AIR_MAX,OMITTED,STD_D,SUR_D,EAD_D,EAD_BANDS;
 const depthsOf=T=>Object.keys(T).map(Number).sort((a,b)=>a-b);
-const STD_D=depthsOf(STD),SUR_D=depthsOf(SUR),EAD_D=depthsOf(EAD);
-const EAD_BANDS=[...new Set(Object.values(EAD).flatMap(r=>Object.keys(objOr(r)).map(Number)))].sort((a,b)=>a-b);
+function applyRules(){RULES=RS.profiles[RS.active]||null;AR=(RULES&&RULES.air)||{};
+  STD=objOr(AR.std);SUR=objOr(AR.sur);EAD=objOr(AR.ead);
+  HAS_STD=Object.keys(STD).length>0;HAS_SUR=Object.keys(SUR).length>0;HAS_EAD=Object.keys(EAD).length>0;HAS_TABLES=HAS_STD||HAS_SUR;
+  STD_STOPS=arrOr(AR.stdStops,[18,15,12,9,6,3]);SUR_STOPS=arrOr(AR.surStops,[15,12,9]);HSE=arrOr(AR.btLimit,[]);NOSTOP=arrOr(AR.nostop,[]);
+  const TV=k=>fin(AR[k])?+AR[k]:TDEF[k];
+  ASC_RATE=TV('ascentRate');SI_NEXT=TV('siNext');SI_MAX=TV('siMax');O2_PER=TV('o2Period');AIR_BRK=TV('airBreak');O2_BRK_FROM=TV('o2BreakFrom');CH_ASC=TV('chamberAsc');CD=TV('chamberDepth');
+  PP_MAX=fin(AR.ppo2Max)?+AR.ppo2Max:null;AIR_MAX=fin(AR.airMax)?+AR.airMax:null;OMITTED=AR.omitted||'Follow your omitted-decompression procedure.';
+  STD_D=depthsOf(STD);SUR_D=depthsOf(SUR);EAD_D=depthsOf(EAD);
+  EAD_BANDS=[...new Set(Object.values(EAD).flatMap(r=>Object.keys(objOr(r)).map(Number)))].sort((a,b)=>a-b)}
+applyRules();
 const nS=()=>STD_STOPS.length,nU=()=>SUR_STOPS.length;
 
 /* ---------- state ---------- */
@@ -490,7 +521,7 @@ function sched(d,now){const p=P(),depth=depthOf(d),ls=evT(d,'ls'),lb=evT(d,'lb')
   return o}
 
 /* ---------- stamping and phases ---------- */
-const LAB={ls:'Left surface',ad:'At depth',lb:'Leave bottom',su:'Arrive surface',c12:`At ${CD} m on O₂`,air:'On air (break)',o2:'Back on O₂',ca:'Start chamber ascent',cs:'Chamber at surface',end:'Dive ended'};
+const LAB={ls:'Left surface',ad:'At depth',lb:'Leave bottom',su:'Arrive surface',get c12(){return `At ${CD} m on O₂`},air:'On air (break)',o2:'Back on O₂',ca:'Start chamber ascent',cs:'Chamber at surface',end:'Dive ended'};
 const labOf=a=>a.type==='as'?`Arrive ${a.depth} m`:a.type==='lv'?`Leave ${a.depth} m`:LAB[a.type];
 function isDone(d){const l=d.ev.at(-1);if(!l)return false;return l.type==='end'||l.type==='cs'||(l.type==='su'&&P().method!=='surdo2')}
 function nextAct(d,now){
@@ -796,7 +827,7 @@ function paintPlan(now){const p=P(),el=document.getElementById('tabnow');
   document.getElementById('proto').hidden=p.mode!=='B';document.getElementById('proto-name').textContent=RULES?RULES.name:'';
   {const mb=document.querySelector('#seg-mode [data-mode="B"]');if(mb)mb.disabled=!HAS_TABLES}
   {const rn=document.getElementById('rulesnote');let t;
-    if(!RULES)t='<b>No rules profile loaded.</b> Version A only: enter the stops from your printed tables. Load your profile under Sat › Dive plan › Rules.';
+    if(!RULES)t='<b>No air rules loaded.</b> Version A only: enter the stops from your printed tables. Load your rules file under Air rules below.';
     else{const miss=[],dflt=[];if(!HAS_STD)miss.push('Standard Air table');if(!HAS_SUR)miss.push('SurDO₂ table');if(!HAS_EAD)miss.push('EAD table');
       if(!HSE.length)miss.push('bottom-time limits');if(!NOSTOP.length&&!HAS_STD)miss.push('no-stop limits');if(PP_MAX==null)miss.push('nitrox ppO₂ max');if(AIR_MAX==null)miss.push('air depth limit');
       const TN={ascentRate:'ascent rate',siNext:'surface interval',siMax:'surface interval max',o2Period:'O₂ period',airBreak:'air break',o2BreakFrom:'air breaks from',chamberAsc:'chamber ascent',chamberDepth:'chamber depth'};
@@ -963,7 +994,76 @@ function renderPlan(){const p=P();
   document.querySelectorAll('#seg-gas button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.gas===p.gas)));
   document.querySelectorAll('#seg-method button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.method===p.method)));
   document.querySelectorAll('#seg-mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===p.mode)))}
-function render(){renderPlan();renderTeam();renderTiles();renderSettings();renderHist();tick()}
+function render(){renderPlan();if(rulesLock!==live())paintRules();renderTeam();renderTiles();renderSettings();renderHist();tick()}
+
+/* ---------- air rules: limits, timings and tables ---------- */
+const ARF=[['airMax','Air depth limit','msw'],['ppo2Max','Nitrox ppO₂ max','bar'],['ascentRate','Ascent rate','m/min'],
+  ['siNext','SurDO₂ surface interval: next longer table after','min'],['siMax','SurDO₂ surface interval: omitted decompression after','min'],
+  ['chamberDepth','SurDO₂ chamber O₂ depth','msw'],['o2Period','SurDO₂ O₂ period','min'],['airBreak','SurDO₂ air break','min'],['o2BreakFrom','SurDO₂ air breaks when O₂ time at least','min'],['chamberAsc','SurDO₂ chamber ascent','min']];
+const TBX=[['std','Standard Air table','table depths','First row: headings with the stop depths as numbers, e.g. "depth bottom ascent 18 15 12 9 6 3 total rep". Then one row per schedule: table depth, bottom time min (0 = unlimited), ascent s, minutes at each stop, total s, repetitive 1 or 0.'],
+  ['sur','SurDO₂ table','table depths','First row: headings with the in-water stop depths as numbers, e.g. "depth bottom ascent 15 12 9 si o2 chamber total pdi". Then one row per schedule: table depth, bottom time min, ascent s, minutes at each stop, max surface interval min, O2 min, chamber ascent min, total s, post-dive interval h.'],
+  ['ead','EAD table','depths','First row: "depth" then the O2 % bands, e.g. "depth 30 31 32 ... 50". Then one row per actual depth: depth, then the equivalent air depth for each band ("-" where there is none).'],
+  ['nostop','No-stop limits','rows','2 columns per row: depth up to msw, no-stop minutes. Used for version A (stops entered by hand).'],
+  ['btLimit','Bottom-time limits','rows','2 columns per row: depth up to msw, maximum bottom time min.']];
+let rulesLock=null;
+function paintRules(){const L=rulesLock=live(),ids=Object.keys(RS.profiles),r=RULES,A=AR,dis=L?'disabled':'';
+  let h=(L?'<p class="lock">A dive is running. Limits are locked, and changing the rules needs a second tap.</p>':'')+`<div><h3>Profile</h3>
+    <select id="ar-act" aria-label="Active air rules" ${dis}>${r?'':'<option value="">none selected</option>'}${ids.map(id=>`<option value="${esc(id)}" ${id===RS.active?'selected':''}>${esc(RS.profiles[id].name||id)}</option>`).join('')}</select>
+    <div class="actions" style="margin-top:8px"><button class="act alt" data-ar="import">Load rules file</button><button class="act ghost" data-ar="new">New blank</button>${r?'<button class="act ghost" data-ar="export">Save / share file</button><button class="act ghost" data-ar="del">Delete</button>':''}</div>
+    <p class="hint" style="margin-top:8px">Air rules are kept on this phone only, separate from the Sat rules. A file saved from the Sat rules works here too: only its air part is loaded.</p></div>`;
+  if(r)h+=`<div><h3>Limits and timings</h3><div class="set"><label for="ar-name">Name</label><input type="text" class="name" id="ar-name" value="${esc(r.name||'')}" ${dis}>
+      ${ARF.map(([k,l,u])=>`<label for="ar-${k}">${l} <small>${u}</small></label><input type="text" inputmode="decimal" id="ar-${k}" data-ark="${k}" value="${fin(A[k])?A[k]:''}" placeholder="${TDEF[k]??'–'}" ${dis}>`).join('')}</div>
+      <label class="hint" for="ar-omit" style="display:block;margin:10px 0 4px">Omitted decompression action</label><input type="text" id="ar-omit" class="wide" value="${esc(A.omitted||'')}" placeholder="e.g. treat on table X" ${dis}>
+      <p class="hint" style="margin-top:8px">Blank timings use the usual value shown in grey. Blank limits are skipped and listed as not set.</p></div>
+    <div><h3>Tables</h3><p class="hint">Copy the rows from Excel or Google Sheets and paste. Every row is checked before it is accepted.</p>
+      ${TBX.map(([k,l,u,help])=>{const n=Array.isArray(A[k])?A[k].length:Object.keys(objOr(A[k])).length;return `<div class="tbx"><b>${l}</b> <span class="hint">${n?n+' '+u+' loaded':'none loaded'}</span><p class="hint">${help}</p><textarea data-art="${k}" placeholder="Paste here" aria-label="${l}"></textarea><div class="actions"><button class="act alt" data-ar="tbl" data-k="${k}">Load ${l}</button>${n?`<button class="act ghost" data-ar="clear" data-k="${k}">Clear</button>`:''}</div></div>`}).join('')}</div>`;
+  document.getElementById('rulesform').innerHTML=h}
+function rulesChanged(msg){const ok=rsave();applyRules();tview.kind=null;paintRules();render();if(openWho)renderDetail();toast(ok?msg:'Could not save the air rules on this phone')}
+function addRules(name,air){const base=(name||'Air rules').trim(),id0=base.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'profile';let id=id0,n=base,i=2;
+  while(RS.profiles[id]){id=id0+'-'+i;n=base+' ('+i+')';i++}RS.profiles[id]={name:n,air};RS.active=id;return n}
+function importRules(txt){let p;try{p=JSON.parse(txt)}catch(e){p=null}
+  if(!p||p.v!==1||!p.air){toast('That file is not an OnPanel rules file');return}
+  if(!airData(p.air)){toast('That file has no air rules in it');return}
+  let air;try{air=cleanAir(p.air)}catch(e){toast('The air tables in that file are damaged. Nothing was loaded.');return}
+  rulesChanged('Loaded: '+addRules(p.name,air))}
+// pasted tables: returns an error text, or null when the table was accepted
+function pasteTable(k,txt){const A=RULES.air,rows=txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(/\t|,|;|\s+/).map(c=>c.trim()).filter(c=>c!==''));
+  if(!rows.length)return 'Nothing pasted';const isN=c=>c!=='-'&&isFinite(+c);
+  if(k==='nostop'||k==='btLimit'){const body=rows.map(x=>x.map(Number));
+    for(const[i,x]of body.entries())if(x.length!==2||x.some(v=>!isFinite(v)))return `Row ${i+1} needs 2 numbers: "${rows[i].join(' ')}"`;
+    A[k]=body.sort((a,b)=>a[0]-b[0]);return null}
+  const head=rows[0];if(head.every(isN))return 'First row must be the headings';
+  if(k==='ead'){const bands=head.slice(1).map(Number);if(!bands.length||bands.some(v=>!isFinite(v)))return 'Headings: "depth" then the O2 % bands';
+    const out={};for(const[i,x]of rows.slice(1).entries()){if(x.length!==bands.length+1||!isN(x[0]))return `Row ${i+2} needs a depth plus ${bands.length} values ("-" for none)`;
+      const o={};for(const[j,b]of bands.entries()){const c=x[j+1];if(isN(c))o[String(b)]=+c;else if(c!=='-')return `Row ${i+2}: "${c}" is not a number or "-"`}
+      if(out[String(+x[0])])return 'A depth appears twice';out[String(+x[0])]=o}
+    if(!Object.keys(out).length)return 'No rows under the headings';A.ead=out;return null}
+  const stops=head.filter(isN).map(Number),n=stops.length,w=k==='std'?5+n:8+n,out={};
+  for(const[i,x]of rows.slice(1).entries()){const v=x.map(Number);if(v.length!==w||v.some(z=>!isFinite(z)))return `Row ${i+2} needs ${w} numbers: "${x.join(' ')}"`;(out[String(v[0])]=out[String(v[0])]||[]).push(v.slice(1))}
+  if(!stops.length)return 'Headings must include the stop depths';if(!Object.keys(out).length)return 'No rows under the headings';
+  for(const d in out)out[d].sort((a,b)=>(a[0]||Infinity)-(b[0]||Infinity));
+  A[k]=out;A[k+'Stops']=stops;return null}
+async function exportRules(){const name=(RULES.name||'air').replace(/[^\w\- ]+/g,'')+' air.divetimes-rules.json',txt=JSON.stringify({v:1,kind:'air',name:RULES.name,air:RULES.air},null,1);
+  const blob=new Blob([txt],{type:'application/json'}),file=new File([blob],name,{type:'application/json'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:RULES.name});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+document.getElementById('airrules').addEventListener('click',e=>{const b=e.target.closest('[data-ar]');if(!b)return;const a=b.dataset.ar;
+  if(a==='export'){exportRules();return}
+  if(a==='tbl'&&!document.querySelector(`[data-art="${b.dataset.k}"]`).value.trim()){toast('Nothing pasted');return}
+  if((live()||a==='del'||a==='clear')&&!confirm2(b,live()?'Dive live · tap again':'Tap again'))return;
+  if(a==='import'){document.getElementById('ar-file').click();return}
+  if(a==='new'){const n=addRules('New air rules',cleanAir({}));rulesChanged('Added: '+n);return}
+  if(a==='del'){const n=RULES.name;delete RS.profiles[RS.active];RS.active='';rulesChanged('Deleted: '+n);return}
+  const k=b.dataset.k;
+  if(a==='tbl'){const err=pasteTable(k,document.querySelector(`[data-art="${k}"]`).value);if(err){toast(err);return}rulesChanged('Table loaded');return}
+  if(a==='clear'){RULES.air[k]=k==='nostop'||k==='btLimit'?[]:{};if(k==='std'||k==='sur')RULES.air[k+'Stops']=[];rulesChanged('Table cleared')}});
+document.getElementById('airrules').addEventListener('change',e=>{const el=e.target;
+  if(el.id==='ar-file'){const f=el.files&&el.files[0];if(!f)return;f.text().then(importRules);el.value='';return}
+  if(el.id==='ar-act'){RS.active=el.value;rulesChanged(RULES||RS.profiles[el.value]?'Air rules: '+RS.profiles[el.value].name:'');return}
+  if(!RULES||live())return;
+  if(el.id==='ar-name'){RULES.name=el.value.trim()||RULES.name;rulesChanged('Name saved');return}
+  if(el.id==='ar-omit'){RULES.air.omitted=el.value.trim();rulesChanged('Saved');return}
+  if(el.dataset.ark){const k=el.dataset.ark,v=el.value.trim(),n=num(v);if(v&&(n==null||n<=0)){toast('Enter a number above 0, or leave it blank');el.value=fin(AR[k])?AR[k]:'';return}RULES.air[k]=v?n:null;rulesChanged('Saved')}});
 
 let wl=null,wantWake=false;const wb=document.getElementById('wake');
 async function getWake(){try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;wb.setAttribute('aria-pressed','false')});wb.setAttribute('aria-pressed','true')}
