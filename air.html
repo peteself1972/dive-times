@@ -155,6 +155,11 @@ select.t-person{appearance:auto;min-height:44px}
 .t-who{color:var(--accent);max-width:100%;overflow:hidden;text-overflow:ellipsis} .t-who:empty{display:none}
 .t-who:not(:empty)+.chip{flex:1 1 100%;font-size:1.2rem}
 
+.sbrot{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.sbrot span{flex:1;min-width:0;font-size:.85rem;font-weight:600;color:var(--muted);line-height:1.2}
+.sbrot button{flex:0 0 84px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--raise);font-family:var(--f-display);font-weight:700;font-size:1.05rem;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+.sbrot button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+
 /* team list */
 #team{min-width:0;grid-template-columns:minmax(0,1fr)} #tiles{grid-template-columns:minmax(0,1fr);min-width:0}
 #team .addrow{display:flex;gap:8px}
@@ -304,7 +309,7 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
     <summary><span>Team</span><span class="nx" id="team-next"></span></summary>
     <div class="addrow"><input type="text" id="team-add" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Add a name" aria-label="Add a name to the team"><button class="act" data-act="tadd">Add</button></div>
     <div id="team-list"></div>
-    <p class="hint">Top of the list dives first. When you tap Save dive &amp; reset, everyone who was in the water goes to the bottom and the rest move up onto the tiles. Use the arrows to change the order, or pick a name on a tile to swap.</p>
+    <p class="hint">Top of the list dives first. When you tap Save dive &amp; reset, everyone who was in the water goes to the bottom and the rest move up onto the tiles. Set the Standby tile to Stay to keep the same standby. Use the arrows to change the order, or pick a name on a tile to swap.</p>
   </details>
 
   <details class="card" id="tablecard">
@@ -370,7 +375,7 @@ const nS=()=>STD_STOPS.length,nU=()=>SUR_STOPS.length;
 const KEY='onpanel.air.v1',MIN=60000,SEC=1000;
 const DEF={info:{loc:'',dive:''},plan:{depth:'',gas:'air',o2:'',method:'inwater',mode:'B'},
   settings:{strict:true,warnNs:5,warnHse:10,names:{d1:'Diver 1',d2:'Diver 2',sb:'Standby'}},
-  divers:[{id:'d1',person:'',ev:[],depth:'',stopsA:{}},{id:'d2',person:'',ev:[],depth:'',stopsA:{}},{id:'sb',person:'',ev:[]}],history:[]};
+  divers:[{id:'d1',person:'',ev:[],depth:'',stopsA:{}},{id:'d2',person:'',ev:[],depth:'',stopsA:{}},{id:'sb',person:'',ev:[],depth:'',stopsA:{}}],history:[]};
 let state=null;
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.divers))state=s}catch(e){}
 if(!state)state=JSON.parse(JSON.stringify(DEF));
@@ -378,6 +383,10 @@ state.info={...DEF.info,...state.info};state.plan={...DEF.plan,...state.plan};
 state.settings={...DEF.settings,...state.settings,names:{...DEF.settings.names,...(state.settings||{}).names}};
 // team: every name in rotation order. Names on the tiles live in divers[].person; `off` marks a tile left empty on purpose.
 if(!Array.isArray(state.team))state.team=[];
+// older versions timed the standby with In water / Out of water only: carry the last deployment over as a dive, keep earlier ones as a log note
+{const d=state.divers.find(x=>x.id==='sb');if(d&&d.ev.some(e=>e.type==='in'||e.type==='out')){const i=d.ev.map(e=>e.type).lastIndexOf('in'),hm=t=>new Date(t).toTimeString().slice(0,5);
+  if(i>0)d.note='Earlier deployment: '+d.ev.slice(0,i).map(e=>(e.type==='in'?'in ':'out ')+hm(e.t)).join(', ');
+  d.ev=d.ev.slice(Math.max(0,i)).map(e=>({type:e.type==='in'?'ls':'end',t:e.t}))}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 
 const P=()=>state.plan,S=()=>state.settings;
@@ -391,7 +400,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:null};
 const D=id=>state.divers.find(d=>d.id===id);
 const nameOf=id=>S().names[id]||id;
-const divers=()=>state.divers.filter(d=>d.id!=='sb');
+const divers=()=>state.divers; // the standby is timed as a full diver
 const evT=(d,type)=>d.ev.find(e=>e.type===type);
 const fmtD=d=>(Math.round(d*10)/10)+'';
 
@@ -470,10 +479,10 @@ function sched(d,now){const p=P(),depth=depthOf(d),ls=evT(d,'ls'),lb=evT(d,'lb')
   return o}
 
 /* ---------- stamping and phases ---------- */
-const LAB={ls:'Left surface',ad:'At depth',lb:'Leave bottom',su:'Arrive surface',c12:`At ${CD} m on O₂`,air:'On air (break)',o2:'Back on O₂',ca:'Start chamber ascent',cs:'Chamber at surface',in:'In water',out:'Out of water',end:'Dive ended'};
+const LAB={ls:'Left surface',ad:'At depth',lb:'Leave bottom',su:'Arrive surface',c12:`At ${CD} m on O₂`,air:'On air (break)',o2:'Back on O₂',ca:'Start chamber ascent',cs:'Chamber at surface',end:'Dive ended'};
 const labOf=a=>a.type==='as'?`Arrive ${a.depth} m`:a.type==='lv'?`Leave ${a.depth} m`:LAB[a.type];
 function isDone(d){const l=d.ev.at(-1);if(!l)return false;return l.type==='end'||l.type==='cs'||(l.type==='su'&&P().method!=='surdo2')}
-function nextAct(d,now){if(d.id==='sb'){const l=d.ev.at(-1);return{type:!l||l.type==='out'?'in':'out'}}
+function nextAct(d,now){
   if(isDone(d))return null;const l=d.ev.at(-1);if(!l)return{type:'ls'};
   const sc=sched(d,now),stops=sc.stops||[];
   switch(l.type){
@@ -506,9 +515,8 @@ function o2calc(d,sc,now){const i0=d.ev.findIndex(e=>e.type==='c12');const targe
 let undoInfo=null,undoTimer=null,early=null;
 function stamp(id){const d=D(id),now=Date.now(),a=nextAct(d,now);
   if(!a){toast(`${nameOf(id)}: dive finished. Hold the tile for details.`);return}
-  if(id!=='sb'&&!state.divers.find(x=>x.id===id))return;
   // guard against leaving a stop or finishing O2 early: first tap warns, second tap within 4 s stamps
-  const sc=id==='sb'?null:sched(d,now);
+  const sc=sched(d,now);
   if(sc){let short=0,what='';
     if(a.type==='lv'){const st=stopInfo(d,sc,now);if(st&&st.leaveAt-now>0){short=st.leaveAt-now;what=`${a.depth} m stop`}}
     if(a.type==='ca'){const o=o2calc(d,sc,now);if(o.left>0){short=o.left;what='O₂'}}
@@ -557,9 +565,11 @@ function pickFor(id,n){const d=D(id),run=d.ev.length>0;
   else{d.off=false;if(d.person)swapTeam(d.person,n,d);else{const o=onTile(n);if(o&&o.ev.length)return;if(o){o.person='';o.off=!run}d.person=n}}
   syncTeam();save();renderTeam();renderTiles();if(openWho)renderDetail();tick()}
 // after a saved dive: everyone who was in the water goes to the back, the rest move up in order
-function rotateTeam(){const T=state.team.length,slots=state.divers.filter(d=>d.person||(T&&!d.off)),wet=new Set(slots.filter(d=>d.person&&d.ev.length).map(d=>d.person));
+function rotateTeam(){const T=state.team.length,stay=S().sbStay&&D('sb').person?D('sb'):null,slots=state.divers.filter(d=>d!==stay&&(d.person||(T&&!d.off))),wet=new Set(slots.filter(d=>d.person&&d.ev.length).map(d=>d.person));
   const line=[...slots.map(d=>d.person).filter(Boolean),...waiting()],next=[...line.filter(n=>!wet.has(n)),...line.filter(n=>wet.has(n))];
-  slots.forEach((d,i)=>{d.person=next[i]||''});if(T)state.team=next}
+  slots.forEach((d,i)=>{d.person=next[i]||''});if(T)state.team=next;syncTeam()}
+// with the standby set to Stay he keeps the tile even if he was deployed, so say so
+const sbWetStays=()=>{const d=D('sb');return S().sbStay&&d.person&&d.ev.length?d.person:''}
 function renderTeam(){const list=document.getElementById('team-list'),T=state.team,w=waiting();
   document.getElementById('team-next').textContent=T.length?`${T.length} · next up ${w[0]||'–'}`:'add your divers';
   const fixed=n=>{const d=onTile(n);return!!(d&&d.ev.length)};
@@ -578,7 +588,7 @@ function renderTiles(){
     <div class="t-top"><div class="t-title"><span class="t-name">${esc(nameOf(p.id))}</span><span class="t-name t-who" data-k="who"></span><span class="chip" data-k="chip"></span>${personField(p)}</div><button class="more" data-act="detail" data-who="${p.id}" aria-label="Details for ${esc(nameOf(p.id))}">›</button></div>
     <div class="t-main"><div><div class="t-lab" data-k="lab"></div><div class="t-big" data-k="big"></div></div><div class="t-foot" data-k="foot"></div></div>
     <div class="t-row" data-k="x"></div>
-    <div class="t-sub" data-k="sub"></div><div data-k="steps"></div></div>`).join('')}
+    <div class="t-sub" data-k="sub"></div><div data-k="steps"></div>${p.id==='sb'?`<div class="sbrot" role="group" aria-label="Standby after each saved dive"><span>After each dive</span><button data-act="sbrot" data-v="0" aria-pressed="${!S().sbStay}">Rotate</button><button data-act="sbrot" data-v="1" aria-pressed="${!!S().sbStay}">Stay</button></div>`:''}</div>`).join('')}
 function put(root,k,html){const el=root.querySelector(`[data-k="${k}"]`);if(el&&el.innerHTML!==html)el.innerHTML=html}
 function sevOf(rem,w,c){if(rem<=0)return 'over';if(rem<=c)return 'crit';if(rem<=w)return 'warn';return 'ok'}
 const cell=(l,v)=>`<div class="t-cell"><div class="t-lab">${l}</div><div class="t-val">${v}</div></div>`;
@@ -595,14 +605,9 @@ function paintTile(id,now){const el=document.querySelector(`.tile[data-tile="${i
   let foot=a?`<button type="button" class="ft tapbtn${isEarly?' early':''}" data-act="stamp" data-who="${id}"><span>${isEarly?'Tap again':'Tap'}</span><b>${labOf(a).replace(/(\d+) m\b/,'$1\u00a0m')}</b></button>`:'';
   {const pi=el.querySelector('.t-person'),show=!d.ev.length||!d.person||pi===document.activeElement;if(pi&&pi.hidden!==!show)pi.hidden=!show}
   const l=d.ev.at(-1);
-  if(id==='sb'){
-    const ins=d.ev.filter(e=>e.type==='in');
-    if(!l){lab='Not deployed'}
-    else if(l.type==='in'){cls='sev-wait';chip='In water '+clock(l.t);lab='Standby in water';big=ms2(now-l.t)}
-    else{lab='Last in water';big=ms2(l.t-d.ev.at(-2).t);sub=`deployed ${ins.length}× · out ${clock(l.t)}`}
-  } else {
+  {
     const sc=sched(d,now),p=P(),ls=evT(d,'ls');
-    if(!l){lab='Ready';cls='';const pre=planLine(d);sub=pre}
+    if(!l){lab=id==='sb'?'Not deployed':'Ready';cls='';const pre=planLine(d);sub=pre}
     else if(isDone(d)){cls='sev-done';const end=l.t;chip='Finished '+clock(end);lab='Left surface → finished';big=ms2(end-ls.t);
       sub=`bottom time ${sc.bt} min${sc.L&&!sc.err?' · '+tblName(sc.L):''}`;foot='<span class="fin">Finished<br>hold for details</span>'}
     else if(l.type==='ls'||l.type==='ad'){
@@ -680,7 +685,7 @@ function renderDetail(){if(!openWho)return;const id=openWho,d=D(id),now=Date.now
   const rows=d.ev.map((e,i)=>`<div class="row ev"><dt><label for="ev-${i}">${labOf(e)}</label><span class="sg" data-k="sg${i}"></span></dt>
     <dd><input type="time" id="ev-${i}" data-i="${i}" value="${clock(e.t)}"></dd></div>`).join('')||`<p class="hint" style="padding:10px 0">No times yet. Go back and tap the tile to stamp the first one.</p>`;
   let top='';
-  if(id!=='sb'){const sc=sched(d,now);
+  {const sc=sched(d,now);
     top+=`<div class="box"><h3>This diver</h3><div class="set" style="padding:6px 0 10px"><label for="d-depth">Max depth msw (blank = plan ${esc(p.depth||'–')})</label><input type="text" inputmode="decimal" id="d-depth" data-ddepth="${id}" value="${esc(d.depth||'')}"></div>
       <dl>${fig('dg','Gas')}${fig('dt','Table')}${fig('dbt','Bottom time')}${fig('dst','Schedule')}${fig('dtot','Total decompression')}</dl><div data-k="dnotes"></div></div>`;
     if(p.mode==='A'&&p.method!=='nostop'){const A=d.stopsA||{},list=p.method==='surdo2'?SUR_STOPS:STD_STOPS;
@@ -694,10 +699,10 @@ function renderDetail(){if(!openWho)return;const id=openWho,d=D(id),now=Date.now
     ${top}
     <div class="box"><h3>Times · tap a time to correct it</h3><dl>${rows}</dl></div>
     <div class="actions">${a?`<button class="act" data-act="dstamp">Stamp now: ${labOf(a)}</button>`:''}
-    ${d.ev.length&&!done&&id!=='sb'?`<button class="act fin" data-act="dend">End dive here</button>`:''}
+    ${d.ev.length&&!done?`<button class="act fin" data-act="dend">End dive here</button>`:''}
     ${d.ev.length?`<button class="act ghost" data-act="dundo">Delete last time</button>`:''}</div></div>`;
   paintDetail(now)}
-function paintDetail(now){if(!openWho||openWho==='sb')return;const root=document.getElementById('detail'),d=D(openWho),sc=sched(d,now);
+function paintDetail(now){if(!openWho)return;const root=document.getElementById('detail'),d=D(openWho),sc=sched(d,now);
   const g=sc.g||{};put(root,'dg',g.err?'–':g.label+(g.ead!=null?' · EAD '+g.ead+' m':''));
   put(root,'dt',sc.L&&!sc.err?tblName(sc.L):P().mode==='A'?'entered (A)':'–');
   put(root,'dbt',sc.bt!=null?sc.bt+' min'+(sc.delay?' +'+sc.delay+' delay':''):'–');
@@ -812,7 +817,7 @@ document.getElementById('tablecard').addEventListener('toggle',()=>{tview.kind=n
 /* ---------- tap vs hold ---------- */
 let holdT=null,held=false,sx=0,sy=0,pressEl=null;
 function endPress(){clearTimeout(holdT);holdT=null;if(pressEl)pressEl.classList.remove('pressing');pressEl=null}
-document.addEventListener('pointerdown',e=>{const t=e.target.closest('.tile');if(!t||e.target.closest('.more,.tapbtn,input'))return;
+document.addEventListener('pointerdown',e=>{const t=e.target.closest('.tile');if(!t||e.target.closest('.more,.tapbtn,.sbrot,input,select'))return;
   held=false;sx=e.clientX;sy=e.clientY;pressEl=t;t.classList.add('pressing');
   holdT=setTimeout(()=>{held=true;const id=t.dataset.tile;endPress();try{navigator.vibrate&&navigator.vibrate([30,40,30])}catch(e){}openDetail(id)},600)});
 document.addEventListener('pointermove',e=>{if(holdT&&(Math.abs(e.clientX-sx)>12||Math.abs(e.clientY-sy)>12))endPress()},{passive:true});
@@ -827,7 +832,7 @@ function confirm2(btn,msg){if(btn.dataset.armed==='1'){btn.dataset.armed='';btn.
   btn.dataset.armed='1';btn.dataset.orig=btn.innerHTML;btn.textContent=msg;btn.classList.add('armed');
   setTimeout(()=>{if(btn.isConnected&&btn.dataset.armed==='1'){btn.dataset.armed='';btn.innerHTML=btn.dataset.orig;btn.classList.remove('armed')}},3500);return false}
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,3500)}
-const live=()=>state.divers.some(d=>d.ev.length&&!isDone(d)&&!(d.id==='sb'&&d.ev.at(-1).type==='out'));
+const live=()=>state.divers.some(d=>d.ev.length&&!isDone(d));
 
 document.addEventListener('click',async e=>{
   const seg=e.target.closest('.seg button');
@@ -845,6 +850,7 @@ document.addEventListener('click',async e=>{
   if(act==='dstamp'){stamp(openWho);renderDetail();return}
   if(act==='dend'){if(!confirm2(b,'Tap again to end'))return;D(openWho).ev.push({type:'end',t:Date.now()});save();render();renderDetail();toast('Dive ended');return}
   if(act==='dundo'){if(!confirm2(b,'Tap again to delete'))return;D(openWho).ev.pop();save();render();renderDetail();toast('Last time deleted');return}
+  if(act==='sbrot'){S().sbStay=b.dataset.v==='1';save();renderTiles();tick();toast(S().sbStay?'Standby stays the same after each saved dive':'Standby rotates with the team');return}
   if(act==='tadd'){const i=document.getElementById('team-add');addTeam(i.value);i.value='';i.focus();return}
   if(act==='tup'||act==='tdn'){const i=+b.dataset.i,j=i+(act==='tup'?-1:1);swapTeam(state.team[i],state.team[j]);syncTeam();save();renderTeam();renderTiles();tick();return}
   if(act==='tdel'){if(!confirm2(b,'Sure?'))return;const n=state.team[+b.dataset.i],d=onTile(n);if(d&&d.ev.length)return;state.team.splice(+b.dataset.i,1);if(d)d.person='';syncTeam();save();renderTeam();renderTiles();tick();return}
@@ -853,8 +859,8 @@ document.addEventListener('click',async e=>{
     if(live()&&!confirm2(b,'Confirm'))return;
     state.history.unshift({at:Date.now(),text:logText()});state.history=state.history.slice(0,30);
     if(/^\s*\d+\s*$/.test(state.info.dive||''))state.info.dive=String(parseInt(state.info.dive,10)+1);
-    rotateTeam();
-    resetDive();okFlash(b,'Saved and reset');return}
+    const wetSb=sbWetStays();rotateTeam();
+    resetDive();okFlash(b,'Saved and reset');if(wetSb)toast(`${wetSb} was in the water and is still standby. Check he is fit to dive.`);return}
   if(act==='reset'){if(b.classList.contains('okflash'))return;if(!confirm2(b,'Confirm'))return;resetDive();okFlash(b,'Dive deleted');return}
   if(act==='share'||act==='copy'||act==='delrun'){if(b.classList.contains('okflash'))return;
     const i=+b.dataset.i,txt=state.history[i].text;if(act==='delrun'&&!confirm2(b,'Confirm'))return;
@@ -890,7 +896,8 @@ function logText(){const now=Date.now(),p=P(),I=state.info;
   s+=`Schedule: ${p.mode==='B'?'from '+(RULES?RULES.name:'rules profile')+' tables (version B)':'stops entered by supervisor (version A)'}\n`;
   s+='Team: '+state.divers.map(d=>`${nameOf(d.id)} ${d.person||'-'}`).join(', ')+'\n';
   for(const d of divers()){const who=nameOf(d.id)+(d.person?` (${d.person})`:'');s+=`\n${who.toUpperCase()}\n`;
-    if(!d.ev.length){s+='Did not dive\n';continue}
+    if(!d.ev.length){s+=(d.id==='sb'?'Not deployed':'Did not dive')+'\n';continue}
+    if(d.note)s+=d.note+'\n';
     const sc=sched(d,now),g=sc.g||{};
     s+=`Max depth: ${sc.depth!=null?fmtD(sc.depth)+' msw':'-'}${g.ead!=null?' · EAD '+g.ead+' msw':''}\n`;
     if(sc.L&&!sc.err)s+=`Table used: ${tblName(sc.L)}${sc.o2Bump?' (O2 from '+tblName(sc.o2Bump)+')':''}\n`;
@@ -904,10 +911,8 @@ function logText(){const now=Date.now(),p=P(),I=state.info;
     s+=`Left surface to ${isDone(d)?'finish':'now'}: ${ms2((isDone(d)?l.t:now)-ls.t)}${isDone(d)?'':' (dive not finished)'}\n`;
     for(const n of sc.notes||[])s+=`Note: ${n.t.replace(/₂/g,'2')}\n`;
     if(sc.err)s+=`Note: ${sc.err.replace(/₂/g,'2')}\n`}
-  const sb=D('sb');s+=`\n${nameOf('sb').toUpperCase()}${sb.person?' ('+sb.person+')':''}\n`;
-  s+=sb.ev.length?sb.ev.map(e=>`${clock(e.t)}  ${LAB[e.type]}`).join('\n')+'\n':'Not deployed\n';
   return s.replace(/₂/g,'2').trim()}
-function resetDive(){undoInfo=null;clearTimeout(undoTimer);document.getElementById('undo').hidden=true;state.divers.forEach(d=>{d.ev=[];if(d.id!=='sb'){d.depth='';d.stopsA={}}});fired.clear();acked.clear();syncTeam();save();render()}
+function resetDive(){undoInfo=null;clearTimeout(undoTimer);document.getElementById('undo').hidden=true;state.divers.forEach(d=>{d.ev=[];d.depth='';d.stopsA={};delete d.note});fired.clear();acked.clear();syncTeam();save();render()}
 function renderSettings(){const s=S(),f=document.getElementById('setform');if(f.contains(document.activeElement))return;
   const n=(k,l)=>`<label for="s-${k}">${l}</label><input type="number" min="1" max="60" id="s-${k}" data-set="${k}" data-kind="n" value="${s[k]}">`;
   f.innerHTML=`<label for="s-strict">Exact depth/time uses next table and row</label><input type="checkbox" id="s-strict" data-set="strict" data-kind="b" ${s.strict?'checked':''}>`
