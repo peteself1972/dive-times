@@ -138,6 +138,36 @@ button.ft.tapbtn{font-family:inherit;font-weight:inherit;text-transform:inherit;
 /* the action button spans the full width of the tile, as on the Sat screen */
 .t-foot .ft.tapbtn{flex:1 1 100%;justify-content:center}
 .t-foot .ft.tapbtn.early{color:var(--warn)}
+/* big time on the left, square action button on the right */
+.t-main{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin-top:8px}
+.t-main .t-lab{margin-top:0}
+.t-main .t-big{font-size:min(5.4rem,21vw);font-weight:700;letter-spacing:-.01em;line-height:.95;margin-top:2px}
+.t-main .t-big.long{font-size:min(4.3rem,16.6vw)} .t-main .t-big.xlong{font-size:min(3.7rem,14.2vw)}
+.t-main .t-foot{margin:0;padding:0;border:0;display:block;min-height:0}
+.t-main .t-foot .ft.tapbtn{width:112px;height:112px;padding:4px;flex-direction:column;justify-content:center;gap:2px;white-space:normal;text-align:center;line-height:1.05;font-size:.85rem;border-radius:14px}
+.t-main .t-foot .ft.tapbtn b{font-size:1.25rem;letter-spacing:.01em}
+.t-foot .fin{display:flex;align-items:center;justify-content:center;text-align:center;width:112px;min-height:72px;font-size:.95rem;line-height:1.2;color:var(--muted)}
+.t-row:empty{display:none}
+select.t-person{appearance:auto;min-height:44px}
+
+.t-main .t-big.idle{font-size:2.4rem;color:var(--muted)}
+
+.t-who{color:var(--accent);max-width:100%;overflow:hidden;text-overflow:ellipsis} .t-who:empty{display:none}
+.t-who:not(:empty)+.chip{flex:1 1 100%;font-size:1.2rem}
+
+/* team list */
+#team{min-width:0;grid-template-columns:minmax(0,1fr)} #tiles{grid-template-columns:minmax(0,1fr);min-width:0}
+#team .addrow{display:flex;gap:8px}
+#team .addrow input{flex:1;min-width:0;min-height:48px;background:var(--raise);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-family:var(--f-display);font-weight:600;font-size:1.25rem}
+#team .addrow .act{flex:0 0 84px;min-height:48px}
+#team summary .nx{flex:1;min-width:0;margin:0 10px;text-align:right;color:var(--muted);font-size:1rem;letter-spacing:.02em;text-transform:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm{display:grid;grid-template-columns:5.2em minmax(0,1fr) 44px 44px 44px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.tm:last-child{border-bottom:0}
+.tm .pos{font-family:var(--f-display);font-weight:700;font-size:1rem;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm.on .pos{color:var(--accent)} .tm.wet .pos{color:var(--ok)}
+.tm .nm{font-family:var(--f-display);font-weight:600;font-size:1.3rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--raise);font-size:1.15rem;line-height:1;cursor:pointer;padding:0}
+.tm button:disabled{opacity:.25} .tm button.x{color:var(--crit)} .tm button.x.armed{font-size:.8rem;font-weight:700}
 .steps{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:6px}
 .steps i{font-style:normal;font-family:var(--f-display);font-weight:600;font-size:1.05rem;border:1px solid var(--line);border-radius:8px;padding:1px 8px;font-variant-numeric:tabular-nums;color:var(--muted)}
 .steps i.now{border-color:var(--fg);color:var(--fg)} .steps i.done{opacity:.45;text-decoration:line-through}
@@ -249,6 +279,9 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
 <div id="edge" aria-hidden="true"></div>
 
 <main>
+  <div id="tiles"></div>
+  <p class="hint">Tap the button on a tile to stamp that time. Hold a tile, or tap ›, for times, stops and corrections.</p>
+
   <div class="info">
     <label class="fld"><span>Location</span><input type="text" id="i-loc" data-info="loc" autocomplete="off" placeholder="Site / vessel"></label>
     <label class="fld c"><span>Dive no.</span><input type="text" id="i-dive" data-info="dive" inputmode="numeric" autocomplete="off" placeholder="–"></label>
@@ -267,8 +300,12 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
   <div class="proto" id="proto"><b>Check against the tables</b><br>Version B reads schedules from the air tables in your rules profile (<span id="proto-name"></span>). Check every schedule against the printed tables before relying on it.</div>
   <p class="rulesnote" id="rulesnote"></p>
 
-  <div id="tiles"></div>
-  <p class="hint">Tap the button at the foot of a tile to stamp that time. Hold a tile, or tap ›, for times, stops and corrections.</p>
+  <details class="card" id="team">
+    <summary><span>Team</span><span class="nx" id="team-next"></span></summary>
+    <div class="addrow"><input type="text" id="team-add" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Add a name" aria-label="Add a name to the team"><button class="act" data-act="tadd">Add</button></div>
+    <div id="team-list"></div>
+    <p class="hint">Top of the list dives first. When you tap Save dive &amp; reset, everyone who was in the water goes to the bottom and the rest move up onto the tiles. Use the arrows to change the order, or pick a name on a tile to swap.</p>
+  </details>
 
   <details class="card" id="tablecard">
     <summary>Table in use</summary>
@@ -279,7 +316,7 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
   </details>
 
   <details class="card" id="settings">
-    <summary>Settings &amp; team</summary>
+    <summary>Settings</summary>
     <div class="set" id="setform"></div>
     <p class="hint">Next table and row rule: an exact depth or bottom time moves to the next table and next row (15 m uses the 18 m table, 40 min uses the 45 min row). Turn this off to use the exact table and row instead. Air limits, timings and tables come from the active rules profile (Sat › Dive plan › Rules).</p>
   </details>
@@ -339,14 +376,16 @@ try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.divers))
 if(!state)state=JSON.parse(JSON.stringify(DEF));
 state.info={...DEF.info,...state.info};state.plan={...DEF.plan,...state.plan};
 state.settings={...DEF.settings,...state.settings,names:{...DEF.settings.names,...(state.settings||{}).names}};
+// team: every name in rotation order. Names on the tiles live in divers[].person; `off` marks a tile left empty on purpose.
+if(!Array.isArray(state.team))state.team=[];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 
 const P=()=>state.plan,S=()=>state.settings;
 const pad=n=>String(n).padStart(2,'0');
 const clock=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
 const clockS=ms=>clock(ms)+':'+pad(new Date(ms).getSeconds());
-// m:ss under an hour, h:mm:ss above
-function ms2(ms){const t=Math.floor(Math.abs(ms)/1000),h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return h?h+':'+pad(m)+':'+pad(s):m+':'+pad(s)}
+// running times are always total minutes:seconds (74:12, never 1:14:12), to match the tables
+function ms2(ms){const t=Math.floor(Math.abs(ms)/1000);return Math.floor(t/60)+':'+pad(t%60)}
 const secs=s=>Math.floor(s/60)+':'+pad(s%60);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:null};
@@ -496,13 +535,50 @@ function stopInfo(d,sc,now){const l=d.ev.at(-1);if(!l||l.type!=='as')return null
   if(firstAs===l&&lb&&sc.asc!=null)start=Math.max(l.t,lb.t+sc.asc*SEC);
   return{depth:st.depth,min:st.min,start,leaveAt:start+(st.min-1)*MIN}}
 
+/* ---------- team rotation ---------- */
+const sameName=(a,b)=>a.trim().toLowerCase()===b.trim().toLowerCase();
+const onTile=n=>state.divers.find(d=>d.person&&sameName(d.person,n));
+const waiting=()=>state.team.filter(n=>!onTile(n));
+// keep the list in step with the tiles: tile names first, in tile order, then the waiting names; fill any free tile
+function syncTeam(){if(!state.team.length)return;
+  for(const d of state.divers)if(!d.person&&!d.off&&!d.ev.length){const w=waiting()[0];if(w)d.person=w}
+  const w=waiting();state.team=[...state.divers.filter(d=>d.person).map(d=>d.person),...w]}
+function addTeam(txt){const names=txt.split(/[,;\n]+/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean);if(!names.length)return;
+  if(!state.team.length)state.team=state.divers.filter(d=>d.person).map(d=>d.person);
+  const dup=[];for(const n of names)if(state.team.some(x=>sameName(x,n)))dup.push(n);else state.team.push(n);
+  syncTeam();save();renderTeam();renderTiles();tick();if(dup.length)toast(`Already in the team: ${dup.join(', ')}`)}
+// swap two people wherever they are (tile or waiting). Nobody with times stamped can be moved.
+// `fix` is the running tile whose name is being corrected.
+function swapTeam(a,b,fix){const da=onTile(a),db=onTile(b);if((da&&da.ev.length&&da!==fix)||(db&&db.ev.length)){toast('That diver has times stamped. Finish and save the dive first.');return}
+  const i=state.team.indexOf(a),j=state.team.indexOf(b);state.team[i]=b;state.team[j]=a;if(da)da.person=b;if(db)db.person=a}
+function pickFor(id,n){const d=D(id),run=d.ev.length>0;
+  if(!n&&run)return;
+  if(!n){d.person='';d.off=true}
+  else{d.off=false;if(d.person)swapTeam(d.person,n,d);else{const o=onTile(n);if(o&&o.ev.length)return;if(o){o.person='';o.off=!run}d.person=n}}
+  syncTeam();save();renderTeam();renderTiles();if(openWho)renderDetail();tick()}
+// after a saved dive: everyone who was in the water goes to the back, the rest move up in order
+function rotateTeam(){const T=state.team.length,slots=state.divers.filter(d=>d.person||(T&&!d.off)),wet=new Set(slots.filter(d=>d.person&&d.ev.length).map(d=>d.person));
+  const line=[...slots.map(d=>d.person).filter(Boolean),...waiting()],next=[...line.filter(n=>!wet.has(n)),...line.filter(n=>wet.has(n))];
+  slots.forEach((d,i)=>{d.person=next[i]||''});if(T)state.team=next}
+function renderTeam(){const list=document.getElementById('team-list'),T=state.team,w=waiting();
+  document.getElementById('team-next').textContent=T.length?`${T.length} · next up ${w[0]||'–'}`:'add your divers';
+  const fixed=n=>{const d=onTile(n);return!!(d&&d.ev.length)};
+  list.innerHTML=T.map((n,i)=>{const d=onTile(n),f=fixed(n);
+    return `<div class="tm${d?' on':''}${f?' wet':''}"><span class="pos">${d?esc(nameOf(d.id)):'Next '+(w.indexOf(n)+1)}</span><span class="nm">${esc(n)}</span>
+      <button data-act="tup" data-i="${i}" aria-label="Move ${esc(n)} up" ${f||!i||fixed(T[i-1])?'disabled':''}>▲</button><button data-act="tdn" data-i="${i}" aria-label="Move ${esc(n)} down" ${f||i===T.length-1||fixed(T[i+1])?'disabled':''}>▼</button>
+      <button class="x" data-act="tdel" data-i="${i}" aria-label="Remove ${esc(n)}" ${f?'disabled':''}>✕</button></div>`}).join('')}
+function personField(p){const lab=`${esc(nameOf(p.id))} name`;
+  if(!state.team.length)return `<input class="t-person" type="text" data-person="${p.id}" value="${esc(p.person||'')}" placeholder="Name" autocomplete="off" autocapitalize="words" aria-label="${lab}" hidden>`;
+  const opts=state.team.filter(n=>{const d=onTile(n);return!(d&&d.id!==p.id&&d.ev.length)});
+  return `<select class="t-person" data-pick="${p.id}" aria-label="${lab}" hidden>${p.ev.length?(p.person?'':'<option value="">Pick name</option>'):'<option value="">– empty –</option>'}${opts.map(n=>`<option value="${esc(n)}"${p.person===n?' selected':''}>${esc(n)}</option>`).join('')}</select>`}
+
 /* ---------- tiles ---------- */
 function renderTiles(){
   document.getElementById('tiles').innerHTML=state.divers.map(p=>`<div class="tile" data-tile="${p.id}">
-    <div class="t-top"><div class="t-title"><span class="t-name">${esc(nameOf(p.id))}</span><span class="chip" data-k="chip"></span><input class="t-person" type="text" data-person="${p.id}" value="${esc(p.person||'')}" placeholder="Name" autocomplete="off" autocapitalize="words" aria-label="${esc(nameOf(p.id))} name" hidden></div><button class="more" data-act="detail" data-who="${p.id}" aria-label="Details for ${esc(nameOf(p.id))}">›</button></div>
-    <div class="t-row"><div class="t-cell"><div class="t-lab" data-k="lab"></div><div class="t-big" data-k="big"></div></div><div class="t-x" data-k="x"></div></div>
-    <div class="t-sub" data-k="sub"></div><div data-k="steps"></div>
-    <div class="t-foot" data-k="foot"></div></div>`).join('')}
+    <div class="t-top"><div class="t-title"><span class="t-name">${esc(nameOf(p.id))}</span><span class="t-name t-who" data-k="who"></span><span class="chip" data-k="chip"></span>${personField(p)}</div><button class="more" data-act="detail" data-who="${p.id}" aria-label="Details for ${esc(nameOf(p.id))}">›</button></div>
+    <div class="t-main"><div><div class="t-lab" data-k="lab"></div><div class="t-big" data-k="big"></div></div><div class="t-foot" data-k="foot"></div></div>
+    <div class="t-row" data-k="x"></div>
+    <div class="t-sub" data-k="sub"></div><div data-k="steps"></div></div>`).join('')}
 function put(root,k,html){const el=root.querySelector(`[data-k="${k}"]`);if(el&&el.innerHTML!==html)el.innerHTML=html}
 function sevOf(rem,w,c){if(rem<=0)return 'over';if(rem<=c)return 'crit';if(rem<=w)return 'warn';return 'ok'}
 const cell=(l,v)=>`<div class="t-cell"><div class="t-lab">${l}</div><div class="t-val">${v}</div></div>`;
@@ -516,8 +592,8 @@ function stepsHtml(d,sc){const stops=sc.stops||[];if(!stops.length&&!sc.sur)retu
 function paintTile(id,now){const el=document.querySelector(`.tile[data-tile="${id}"]`);if(!el)return;const d=D(id);
   let chip='',lab='',big='–:––',sub='',cls='',x=[],steps='';const a=nextAct(d,now);
   const isEarly=early&&early.id===id&&a&&early.type===a.type&&Date.now()<early.until;
-  let foot=a?`<button type="button" class="ft tapbtn${isEarly?' early':''}" data-act="stamp" data-who="${id}">${isEarly?'Tap again ▸':'Tap ▸'} <b>${labOf(a)}</b></button>`:'';
-  {const pi=el.querySelector('.t-person'),show=!d.ev.length;if(pi&&pi.hidden!==!show)pi.hidden=!show}
+  let foot=a?`<button type="button" class="ft tapbtn${isEarly?' early':''}" data-act="stamp" data-who="${id}"><span>${isEarly?'Tap again':'Tap'}</span><b>${labOf(a).replace(/(\d+) m\b/,'$1\u00a0m')}</b></button>`:'';
+  {const pi=el.querySelector('.t-person'),show=!d.ev.length||!d.person||pi===document.activeElement;if(pi&&pi.hidden!==!show)pi.hidden=!show}
   const l=d.ev.at(-1);
   if(id==='sb'){
     const ins=d.ev.filter(e=>e.type==='in');
@@ -528,7 +604,7 @@ function paintTile(id,now){const el=document.querySelector(`.tile[data-tile="${i
     const sc=sched(d,now),p=P(),ls=evT(d,'ls');
     if(!l){lab='Ready';cls='';const pre=planLine(d);sub=pre}
     else if(isDone(d)){cls='sev-done';const end=l.t;chip='Finished '+clock(end);lab='Left surface → finished';big=ms2(end-ls.t);
-      sub=`bottom time ${sc.bt} min${sc.L&&!sc.err?' · '+tblName(sc.L):''}`;foot='<span class="ft">Dive finished · hold for details</span>'}
+      sub=`bottom time ${sc.bt} min${sc.L&&!sc.err?' · '+tblName(sc.L):''}`;foot='<span class="fin">Finished<br>hold for details</span>'}
     else if(l.type==='ls'||l.type==='ad'){
       chip=(l.type==='ls'?'Descending ':'At depth ')+clock(l.t);lab='Bottom time';big=ms2(now-ls.t);
       const al=bottomAlarms(d,sc,now);cls=al.cls||'sev-ok';x=al.cells;sub=al.sub;steps=stepsHtml(d,sc)}
@@ -564,9 +640,11 @@ function paintTile(id,now){const el=document.querySelector(`.tile[data-tile="${i
     if(sc.err&&l&&!isDone(d)){cls='sev-crit';sub=`<span class="c">${esc(sc.err)}</span>`}
   }
   const pressing=el.classList.contains('pressing')?' pressing':'';const c='tile '+cls+pressing;if(el.className!==c)el.className=c;
-  put(el,'chip',chip);put(el,'lab',lab);put(el,'big',big);put(el,'sub',sub);put(el,'x',x.map(v=>v).join(''));put(el,'steps',steps);put(el,'foot',foot)}
+  put(el,'who',d.ev.length&&d.person&&document.activeElement!==el.querySelector('.t-person')?esc(d.person):'');put(el,'chip',chip);put(el,'lab',lab);put(el,'big',big);put(el,'sub',sub);put(el,'x',x.map(v=>v).join(''));put(el,'steps',steps);put(el,'foot',foot);
+  {const n=big.length,be=el.querySelector('.t-big'),bc='t-big'+(!l?' idle':n>7?' xlong':n>6?' long':'');if(be.className!==bc||be.dataset.n!==String(n)){be.className=bc;be.dataset.n=n;be.style.fontSize=''}
+    if(be.clientWidth&&be.scrollWidth>be.clientWidth)be.style.fontSize=Math.floor(parseFloat(getComputedStyle(be).fontSize)*be.clientWidth/be.scrollWidth*.98)+'px'}}
 function noteHtml(sc){return(sc.notes||[]).map(n=>`<span class="${n.c}">${esc(n.t)}</span>`).join('<br>')}
-function planLine(d){const p=P(),depth=depthOf(d);if(depth==null)return 'Enter the depth above';const g=gasInfo(depth);
+function planLine(d){const p=P(),depth=depthOf(d);if(depth==null)return '<span class="w">Enter the depth below the tiles</span>';const g=gasInfo(depth);
   if(g.err)return `<span class="c">${esc(g.err)}</span>`;
   let s=`${fmtD(depth)} m · ${g.label}${g.ead!=null?' · EAD '+g.ead+' m'+(g.eadF?' (formula)':''):''}`;
   if(p.mode==='B'){const L=lookup(depth,0);if(!L.err)s+=` · no-stop limit ${L.ns===Infinity?'none':L.ns+' min'} (${fmtD(L.td)} m table)`}
@@ -589,6 +667,8 @@ function bottomAlarms(d,sc,now){const p=P(),ls=evT(d,'ls').t,depth=sc.depth,cell
     out.sub=`Now: ${tblName(L)} · ${L.stops.length?'deco':'no stops'}${L.sur?' · O₂ '+L.o2+' min':''} · total ${secs(L.tot)}`+(ends?`<br>Next row in ${ms2(ends-now)} (at ${clock(ends)})`:'');
     if(ends&&ends-now<=60*SEC&&ends>now)out.sub+=' <span class="w">· row changing</span>'}
   else if(p.mode==='A')out.sub=sc.stops&&sc.stops.length?'Stops entered: '+sc.stops.map(s=>s.depth+' m '+s.min).join(', '):(p.method==='nostop'?'No-stop dive':'No stops entered yet · hold the tile to enter them');
+  // the inputs sit below the tiles, so a dive running with no depth must say so here
+  if(depth==null){bump('warn');out.sub='No depth entered: limits and their alarms are off. Enter it below the tiles.'+(out.sub?'<br>'+out.sub:'')}
   out.cls='sev-'+worst;return out}
 
 /* ---------- detail panel ---------- */
@@ -607,6 +687,7 @@ function renderDetail(){if(!openWho)return;const id=openWho,d=D(id),now=Date.now
       top+=`<div class="box"><h3>Stops (minutes) · version A</h3><div class="stopin">${list.map(dep=>`<label><span>${dep} m</span><input type="text" inputmode="numeric" data-stop="${dep}" value="${esc(A[dep]??'')}" placeholder="–"></label>`).join('')}
         ${p.method==='surdo2'?`<label class="o2"><span>O₂ ${CD} m</span><input type="text" inputmode="numeric" data-stop="o2" value="${esc(A.o2??'')}" placeholder="–"></label>`:''}</div>
         <p class="dnote">From your table. The app times each stop from arrival; the last minute of each stop is the travel to the next.</p></div>`}}
+  top=`<div class="box"><h3>Name</h3><div style="display:flex;padding:6px 0 10px">${personField(d).replace(' hidden>','>')}</div></div>`+top;
   const done=isDone(d),a=nextAct(d,now);
   document.getElementById('detail').innerHTML=`<div class="dwrap">
     <div class="dhead"><button class="back" data-act="close">‹ Back</button><h2>${esc(nameOf(id))}${d.person?' · '+esc(d.person):''}</h2></div>
@@ -756,7 +837,7 @@ document.addEventListener('click',async e=>{
     if(seg.dataset.mode){p.mode=seg.dataset.mode;toast(p.mode==='B'?'Version B: stops come from the tables in your rules profile':'Version A: hold a diver tile to enter the stops')}
     tview.kind=null;save();render();return}
   const b=e.target.closest('[data-act]');
-  if(!b){if(e.target.closest('input,select'))return;const t=e.target.closest('.tile');if(t){if(held){held=false;return}toast('Tap the button at the foot of the tile to stamp')}return}
+  if(!b){if(e.target.closest('input,select'))return;const t=e.target.closest('.tile');if(t){if(held){held=false;return}toast('Tap the button on the tile to stamp')}return}
   const act=b.dataset.act;
   if(act==='stamp'){stamp(b.dataset.who);return}
   if(act==='detail'){openDetail(b.dataset.who);return}
@@ -764,12 +845,15 @@ document.addEventListener('click',async e=>{
   if(act==='dstamp'){stamp(openWho);renderDetail();return}
   if(act==='dend'){if(!confirm2(b,'Tap again to end'))return;D(openWho).ev.push({type:'end',t:Date.now()});save();render();renderDetail();toast('Dive ended');return}
   if(act==='dundo'){if(!confirm2(b,'Tap again to delete'))return;D(openWho).ev.pop();save();render();renderDetail();toast('Last time deleted');return}
+  if(act==='tadd'){const i=document.getElementById('team-add');addTeam(i.value);i.value='';i.focus();return}
+  if(act==='tup'||act==='tdn'){const i=+b.dataset.i,j=i+(act==='tup'?-1:1);swapTeam(state.team[i],state.team[j]);syncTeam();save();renderTeam();renderTiles();tick();return}
+  if(act==='tdel'){if(!confirm2(b,'Sure?'))return;const n=state.team[+b.dataset.i],d=onTile(n);if(d&&d.ev.length)return;state.team.splice(+b.dataset.i,1);if(d)d.person='';syncTeam();save();renderTeam();renderTiles();tick();return}
   if(act==='ack'){acked.add(b.dataset.key);tick();return}
   if(act==='save'){if(b.classList.contains('okflash'))return;if(!state.divers.some(d=>d.ev.length)){toast('Nothing to save yet');return}
     if(live()&&!confirm2(b,'Confirm'))return;
     state.history.unshift({at:Date.now(),text:logText()});state.history=state.history.slice(0,30);
     if(/^\s*\d+\s*$/.test(state.info.dive||''))state.info.dive=String(parseInt(state.info.dive,10)+1);
-    {const ps=state.divers,names=ps.map(d=>d.person);ps.forEach((d,i)=>{d.person=names[(i+1)%names.length]})}
+    rotateTeam();
     resetDive();okFlash(b,'Saved and reset');return}
   if(act==='reset'){if(b.classList.contains('okflash'))return;if(!confirm2(b,'Confirm'))return;resetDive();okFlash(b,'Dive deleted');return}
   if(act==='share'||act==='copy'||act==='delrun'){if(b.classList.contains('okflash'))return;
@@ -780,7 +864,10 @@ document.addEventListener('click',async e=>{
     try{if(!navigator.share)throw 0;await navigator.share({title:'Air dive log',text:txt});okFlash(b,'Shared');return}catch(err){if(err&&err.name==='AbortError')return}
     const row=document.getElementById('sh'+i);row.hidden=!row.hidden;return}});
 
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.t-person'))e.target.blur()});
+document.getElementById('team-add').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTeam(e.target.value);e.target.value=''}});
 document.addEventListener('change',e=>{const el=e.target;
+  if(el.dataset.pick){pickFor(el.dataset.pick,el.value);return}
   if(el.matches('#detail input[type="time"]')){editTime(+el.dataset.i,el.value);return}
   if(el.dataset.ddepth){const d=D(el.dataset.ddepth),v=el.value.trim();if(v&&num(v)==null){toast('Enter the depth in metres, e.g. 22');el.value=d.depth||'';return}d.depth=v;save();renderDetail();tick();return}
   if(el.dataset.stop){const d=D(openWho),v=el.value.trim();if(v&&!(num(v)>=0)){toast('Enter minutes, e.g. 5');el.value=(d.stopsA||{})[el.dataset.stop]??'';return}
@@ -820,7 +907,7 @@ function logText(){const now=Date.now(),p=P(),I=state.info;
   const sb=D('sb');s+=`\n${nameOf('sb').toUpperCase()}${sb.person?' ('+sb.person+')':''}\n`;
   s+=sb.ev.length?sb.ev.map(e=>`${clock(e.t)}  ${LAB[e.type]}`).join('\n')+'\n':'Not deployed\n';
   return s.replace(/₂/g,'2').trim()}
-function resetDive(){undoInfo=null;clearTimeout(undoTimer);document.getElementById('undo').hidden=true;state.divers.forEach(d=>{d.ev=[];if(d.id!=='sb'){d.depth='';d.stopsA={}}});fired.clear();acked.clear();save();render()}
+function resetDive(){undoInfo=null;clearTimeout(undoTimer);document.getElementById('undo').hidden=true;state.divers.forEach(d=>{d.ev=[];if(d.id!=='sb'){d.depth='';d.stopsA={}}});fired.clear();acked.clear();syncTeam();save();render()}
 function renderSettings(){const s=S(),f=document.getElementById('setform');if(f.contains(document.activeElement))return;
   const n=(k,l)=>`<label for="s-${k}">${l}</label><input type="number" min="1" max="60" id="s-${k}" data-set="${k}" data-kind="n" value="${s[k]}">`;
   f.innerHTML=`<label for="s-strict">Exact depth/time uses next table and row</label><input type="checkbox" id="s-strict" data-set="strict" data-kind="b" ${s.strict?'checked':''}>`
@@ -838,7 +925,7 @@ function renderPlan(){const p=P();
   document.querySelectorAll('#seg-gas button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.gas===p.gas)));
   document.querySelectorAll('#seg-method button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.method===p.method)));
   document.querySelectorAll('#seg-mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===p.mode)))}
-function render(){renderPlan();renderTiles();renderSettings();renderHist();tick()}
+function render(){renderPlan();renderTeam();renderTiles();renderSettings();renderHist();tick()}
 
 let wl=null,wantWake=false;const wb=document.getElementById('wake');
 async function getWake(){try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;wb.setAttribute('aria-pressed','false')});wb.setAttribute('aria-pressed','true')}
@@ -857,6 +944,9 @@ if('serviceWorker'in navigator){const hadSW=!!navigator.serviceWorker.controller
   window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{}))}
 
+// refit the big times when the screen turns or the fonts arrive
+const refit=()=>{document.querySelectorAll('.t-big').forEach(e=>e.style.fontSize='');tick()};
+addEventListener('resize',refit);if(document.fonts)document.fonts.ready.then(refit);
 render();setInterval(tick,1000);
 </script>
 
