@@ -354,7 +354,7 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
   </details>
 
   <details class="card">
-    <summary>Dive log</summary>
+    <summary>Sequence of events</summary>
     <div class="actions">
       <button class="act alt" data-act="save">Save dive &amp; reset</button>
       <button class="act ghost" data-act="reset">Delete dive</button>
@@ -925,7 +925,7 @@ document.addEventListener('click',async e=>{
   if(act==='ack'){acked.add(b.dataset.key);tick();return}
   if(act==='save'){if(b.classList.contains('okflash'))return;if(!state.divers.some(d=>d.ev.length)){toast('Nothing to save yet');return}
     if(live()&&!confirm2(b,'Confirm'))return;
-    state.history.unshift({at:Date.now(),text:logText()});state.history=state.history.slice(0,30);
+    if(window.VL)VL.keep();state.history.unshift({at:Date.now(),text:logText()});state.history=state.history.slice(0,30);
     if(/^\s*\d+\s*$/.test(state.info.dive||''))state.info.dive=String(parseInt(state.info.dive,10)+1);
     const wetSb=sbWetStays();rotateTeam();
     resetDive();okFlash(b,'Saved and reset');if(wetSb)toast(`${wetSb} was in the water and is still standby. Check he is fit to dive.`);return}
@@ -981,7 +981,10 @@ function logText(){const now=Date.now(),p=P(),I=state.info;
     s+=`Left surface to ${isDone(d)?'finish':'now'}: ${ms2((isDone(d)?l.t:now)-ls.t)}${isDone(d)?'':' (dive not finished)'}\n`;
     for(const n of sc.notes||[])s+=`Note: ${n.t.replace(/₂/g,'2')}\n`;
     if(sc.err)s+=`Note: ${sc.err.replace(/₂/g,'2')}\n`}
-  return s.replace(/₂/g,'2').trim()+(window.VL?VL.text():'')}
+  return s.replace(/₂/g,'2').trim()}
+// what the run log in voice.js shows beside the spoken entries: every button press, in time order
+window.LOGSRC={head:()=>{const I=state.info,t=Math.min(Date.now(),...state.divers.filter(d=>d.ev.length).map(d=>d.ev[0].t));return `Date: ${new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'})}\nLocation: ${I.loc||'-'}\nDive no.: ${I.dive||'-'}\nTeam: ${state.divers.map(d=>`${nameOf(d.id)} ${d.person||'-'}`).join(', ')}`},
+  events:()=>state.divers.flatMap(d=>d.ev.map((e,i)=>({t:e.t,o:i,x:`${nameOf(d.id)}${d.person?` (${d.person})`:''}: ${labOf(e).replace(/₂/g,'2')}`}))).sort((a,b)=>a.t-b.t||a.o-b.o)};
 function resetDive(){if(window.VL)VL.clear();undoInfo=null;clearTimeout(undoTimer);document.getElementById('undo').hidden=true;state.divers.forEach(d=>{d.ev=[];delete d.rem;d.depth='';d.stopsA={};delete d.note});fired.clear();acked.clear();syncTeam();save();render()}
 function renderSettings(){const s=S(),f=document.getElementById('setform');if(f.contains(document.activeElement))return;
   const n=(k,l)=>`<label for="s-${k}">${l}</label><input type="number" min="1" max="60" id="s-${k}" data-set="${k}" data-kind="n" value="${s[k]}">`;

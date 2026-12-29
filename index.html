@@ -249,7 +249,7 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
   </details>
 
   <details class="card">
-    <summary>Run log</summary>
+    <summary>Sequence of events</summary>
     <div class="actions">
       <button class="act alt" data-act="save">Save run &amp; reset</button>
       <button class="act ghost" data-act="reset">Delete run</button>
@@ -522,7 +522,7 @@ document.addEventListener('click',async e=>{
   if(act==='save'){if(b.classList.contains('okflash'))return;if(!state.bell.length&&!people().some(d=>d.ev.length)){toast('Nothing to save yet');return}
     // Confirm only while the run is live (bell not finished, or anyone in the water); one press once it is over
     const live=['off','on'].includes(bcalc(Date.now()).phase)||inWater().length>0;
-    if(live&&!confirm2(b,'Confirm'))return;state.history.unshift({at:Date.now(),text:runText()});state.history=state.history.slice(0,30);
+    if(live&&!confirm2(b,'Confirm'))return;if(window.VL)VL.keep();state.history.unshift({at:Date.now(),text:runText()});state.history=state.history.slice(0,30);
     {const n=parseInt(state.info.dive,10);if(/^\s*\d+\s*$/.test(state.info.dive||''))state.info.dive=String(n+4)}
     {const ps=people(),names=ps.map(d=>d.person);ps.forEach((d,i)=>{d.person=names[(i+1)%names.length]})}
     resetRun();
@@ -551,9 +551,8 @@ document.addEventListener('change',e=>{const el=e.target;
   if(el.dataset.name){const d=state.divers.find(x=>x.id===el.dataset.name);d.name=el.value.trim()||d.name;save();el.blur();render()}});
 
 /* ---------- log, settings ---------- */
-function runText(){const now=Date.now(),b=bcalc(now),day=new Date(state.bell[0]?.t||now).toLocaleDateString('en-GB');
-  // 1) every stamp from the bell and all divers, in time order
-  const ev=[];
+// every stamp from the bell and all divers, in time order. Used by the sequence of events here and the run log in voice.js
+function stamps(now=Date.now()){const ev=[];
   state.bell.forEach((e,i)=>ev.push({t:e.t,o:i,txt:e.type==='off'?'Bell locked off':(e.fin?'Bell locked on - run finished':'Bell locked on')}));
   for(const d of people()){const c=dcalc(d,now);if(c.phase==='ready')continue;
     d.ev.forEach((e,i)=>{let txt;
@@ -562,7 +561,8 @@ function runText(){const now=Date.now(),b=bcalc(now),day=new Date(state.bell[0]?
       else if(i===0)txt=`${d.name} in water`;
       else{const g=c.segs[i-1];txt=`${d.name} in water (${g.isBreak?'after '+dur(g.len)+' break':dur(g.len)+' in bell, not a break'})`}
       ev.push({t:e.t,o:100+i,txt})})}
-  ev.sort((a,b)=>a.t-b.t||a.o-b.o);
+  return ev.sort((a,b)=>a.t-b.t||a.o-b.o)}
+function runText(){const now=Date.now(),b=bcalc(now),ev=stamps(now);
   const I=state.info,dfmt=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'});
   let s=`DIVE TIMES\nDate: ${dfmt(state.bell[0]?.t||now)}\n`;
   s+=`Location: ${I.loc||'-'}\nDive no.: ${I.dive||'-'}\nDepth: ${I.depth?I.depth+' msw':'-'}\n`;
@@ -576,7 +576,8 @@ function runText(){const now=Date.now(),b=bcalc(now),day=new Date(state.bell[0]?
     if(c.phase==='ready'){s+=`${who}: did not dive\n`;continue}
     s+=`${who}: in water ${c.stints.length>1?c.stints.map(v=>dur(v)).join(' + ')+' = ':''}${dur(c.water)}`;
     s+=`, back in bell ${dur(c.bellT)}${c.phase==='done'?'':' (dive not finished)'}\n`}
-  return s.trim()+(window.VL?VL.text():'')}
+  return s.trim()}
+window.LOGSRC={head:()=>{const I=state.info;return `Date: ${new Date(state.bell[0]?.t||Date.now()).toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'})}\nLocation: ${I.loc||'-'}\nDive no.: ${I.dive||'-'}\nDepth: ${I.depth?I.depth+' msw':'-'}\nTeam: ${people().map(d=>`${d.name} ${d.person||'-'}`).join(', ')}`},events:()=>stamps().map(e=>({t:e.t,x:e.txt}))};
 function resetRun(){if(window.VL)VL.clear();undoInfo=null;clearTimeout(undoTimer);document.getElementById('undo').hidden=true;state.bell=[];state.divers.forEach(d=>d.ev=[]);fired.clear();acked.clear();save();render()}
 function renderSettings(){const s=S(),f=document.getElementById('setform');if(f.contains(document.activeElement))return;
   const t=(k,l)=>`<label for="s-${k}">${l}</label><input type="text" inputmode="numeric" id="s-${k}" data-set="${k}" data-kind="hm" value="${hm(s[k])}">`;
