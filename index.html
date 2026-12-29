@@ -210,6 +210,8 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
   #undo i{animation:drain 10s linear forwards}@keyframes drain{to{transform:scaleX(0)}}
 }
 </style>
+<link rel="stylesheet" href="tablet.css">
+<script src="tablet.js"></script>
 </head>
 <body>
 
@@ -229,6 +231,7 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
 <div id="edge" aria-hidden="true"></div>
 
 <main>
+<div class="mainc">
   <div class="info" id="info">
     <label class="fld loc"><span>Location</span><input type="text" id="i-loc" data-info="loc" autocomplete="off" placeholder="Site / vessel"></label>
     <label class="fld num"><span>Dive no.</span><input type="text" id="i-dive" data-info="dive" inputmode="numeric" autocomplete="off" placeholder="–"></label>
@@ -236,6 +239,8 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
   </div>
   <div id="tiles"></div>
   <p class="hint">Tap the button at the foot of a tile to stamp that time. Hold a tile, or tap ›, for full times and to correct them.</p>
+</div>
+<div class="side">
 
   <details class="card" id="settings">
     <summary>Limits &amp; team</summary>
@@ -254,6 +259,7 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
   </details>
 
   <p class="hint">Backup aid only. Dive control timers and the official dive log take priority. Alarms are reliable only while the app is open and the screen is on. Turn on Screen on during a run.</p>
+</div>
 </main>
 
 <section id="detail" hidden aria-modal="true" role="dialog"></section>

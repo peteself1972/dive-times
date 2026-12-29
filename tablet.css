@@ -1,0 +1,134 @@
+/* OnPanel tablet layout. Everything here needs html.tab (set by tablet.js on big screens only): the phone layout is not touched. */
+/* .mainc and .side only group things for the tablet; on a phone they vanish from the layout */
+.mainc,.side{display:contents}
+
+/* ---- top bar: one row ---- */
+html.tab .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 20px}
+html.tab .barrow{display:contents}
+html.tab .bar h1{order:1;flex:0 0 auto;font-size:1.7rem;margin-right:8px}
+html.tab .modesw{order:2;flex:0 0 auto;gap:8px}
+html.tab .modesw a{font-size:1.15rem;padding:8px 24px}
+html.tab #test{order:3}
+html.tab #wake{order:4;margin-right:auto}
+html.tab #vl-mic{order:5;min-height:46px;min-width:110px}
+html.tab .clock{order:6;font-size:2.6rem;line-height:1}
+html.tab .bar .chipbtn:not(#vl-mic){min-height:44px;display:inline-flex;align-items:center}
+html.tab #alerts{order:7;flex:0 0 100%;max-width:none}
+html.tab .alert{font-size:1.15rem;padding:8px 14px}
+html.tab .alert button{min-height:44px;padding:4px 18px}
+html.tab #vl-pop .in{max-width:760px}
+
+/* ---- page ---- */
+html.tab main{max-width:none;margin:16px auto 0;gap:16px;grid-template-columns:minmax(0,1fr)}
+html.tab .mainc{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr)}
+html.tab .side{display:grid;gap:14px;min-width:0;align-items:start;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+html.tab .side>.info,html.tab .side>.planbox,html.tab .side>.proto,html.tab .side>.rulesnote,html.tab .side>.hint,html.tab .side>details[open]{grid-column:1/-1}
+
+/* sideways: timers on the left, everything else on the right. Each side scrolls by itself, so the timers stay in view */
+html.tab.wide body{padding-bottom:0}
+html.tab.wide main{margin:0 -16px 0 0;gap:0;grid-template-columns:minmax(0,1fr) clamp(380px,29vw,460px);
+  height:calc(100dvh - var(--barh,64px) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+html.tab.wide .mainc,html.tab.wide .side{overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 20px 4px;min-height:0}
+html.tab.wide .mainc{grid-template-rows:auto minmax(min-content,1fr) auto}
+html.tab.wide .mainc:not(:has(.info)){grid-template-rows:minmax(min-content,1fr) auto}
+html.tab.wide .side{grid-template-columns:minmax(0,1fr);border-left:1px solid var(--line);padding:14px 20px 110px 16px}
+
+/* ---- tiles ---- */
+html.tab #tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;grid-auto-rows:auto}
+html.tab .tile{container-type:inline-size;padding:16px 18px 14px;align-content:space-between;gap:6px}
+html.tab .t-name,html.tab .tile .chip,html.tab .tile[class*="sev-"] .chip{font-size:min(1.75rem,7.4cqw)}
+html.tab .t-who:not(:empty)+.chip{font-size:min(1.45rem,6.4cqw)}
+html.tab .t-lab{font-size:.95rem}
+html.tab .t-cell .t-lab{font-size:.92rem;margin-bottom:4px}
+html.tab .t-sub{font-size:1.15rem}
+html.tab .more{width:52px;height:52px}
+html.tab .t-person{min-height:48px;font-size:1.5rem}
+
+/* sat: the bell runs the full width; divers sit side by side under it */
+html.tab #tiles>[data-tile="bell"]{grid-column:1/-1}
+html.tab .t-row .t-big{font-size:min(6.4rem,23cqw);font-weight:700;line-height:.95}
+html.tab .t-row .t-val{font-size:min(3rem,11cqw)}
+html.tab .tile:not([data-tile="bell"]) .t-row{display:flex;flex-wrap:wrap;gap:12px 14px;justify-content:space-between}
+html.tab .tile:not([data-tile="bell"]) .t-row>.t-cell:has(+.t-x){flex:1 0 100%}
+html.tab [data-tile="bell"] .t-row .t-big{font-size:min(6rem,13cqw)}
+html.tab [data-tile="bell"] .t-row .t-val{font-size:min(3.2rem,8cqw)}
+html.tab .t-foot .ft.tapbtn{min-height:64px;font-size:min(1.3rem,5.6cqw)}
+html.tab .t-foot .finbtn{min-height:64px;font-size:min(1.15rem,5.4cqw)}
+html.tab .info .fld input{min-height:52px;font-size:1.45rem}
+html.tab .mainc .info{grid-template-columns:minmax(0,1fr) 8em 8em;gap:12px}
+/* three in the water: three across sideways; upright, the third takes the full width */
+html.tab.wide #tiles:has(>[data-tile="bell"]+.tile+.tile+.tile:last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+html.tab:not(.wide) #tiles:has(>[data-tile="bell"])>.tile:last-child:nth-child(even){grid-column:1/-1}
+
+/* air: two divers side by side, standby across the full width */
+html.tab #tiles>[data-tile="sb"]{grid-column:1/-1}
+html.tab [data-tile="sb"]{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+html.tab [data-tile="sb"]>*{grid-column:1/-1}
+html.tab [data-tile="sb"]>.sbrot{grid-column:auto}
+html.tab [data-tile="sb"] .t-person{max-width:420px}
+html.tab .sbrot button{min-height:52px}
+html.tab .t-main{gap:16px}
+html.tab .t-main .t-big{font-size:min(7.6rem,25cqw)}
+html.tab .t-main .t-big.long{font-size:min(6.6rem,21cqw)}
+html.tab .t-main .t-big.xlong{font-size:min(5.6rem,17.5cqw)}
+html.tab .t-main .t-big.idle{font-size:3.4rem}
+html.tab .t-main .t-foot .ft.tapbtn{width:148px;height:148px;font-size:1.05rem}
+html.tab .t-main .t-foot .ft.tapbtn b{font-size:1.6rem}
+html.tab .t-foot .fin{width:148px;font-size:1.05rem}
+html.tab #tiles:not(:has([data-tile="bell"])) .t-val{font-size:min(2.6rem,9cqw)}
+html.tab .steps i{font-size:1.3rem;padding:3px 11px}
+html.tab .rembtn{min-height:52px;font-size:1.15rem}
+
+/* ---- full-screen panels ---- */
+html.tab .dwrap{max-width:820px}
+html.tab.wide #detail .dwrap{display:block;max-width:1180px;columns:2;column-gap:18px}
+html.tab.wide #detail .dwrap>*{break-inside:avoid;margin-bottom:14px}
+html.tab.wide #detail .dhead{column-span:all}
+html.tab.wide #plan .dwrap:has(#pl-out){max-width:1380px;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto auto auto auto 1fr;gap:14px 20px}
+html.tab.wide #plan .dwrap:has(#pl-out)>*{grid-column:1;min-width:0}
+html.tab.wide #plan .dwrap:has(#pl-out)>:is(.dhead,.pl-tabs,#pl-status){grid-column:1/-1}
+html.tab.wide #plan .dwrap>#pl-out{grid-column:2;grid-row:4/span 2}
+html.tab #plan #pl-out{display:grid;gap:14px;align-content:start}
+html.tab #cardview:not(.zoom) canvas{max-width:900px;margin-inline:auto}
+html.tab #undo,html.tab #toast{max-width:640px}
+/* sideways: Undo and messages sit at the foot of the right-hand side, clear of every tile button */
+html.tab.wide #undo,html.tab.wide #toast{left:auto;right:16px;width:calc(clamp(380px,29vw,460px) - 32px);margin:0}
+
+/* sideways, four people and the bell: three across, bell takes two places, so all five stay on screen */
+html.tab.wide #tiles:has(>[data-tile="bell"]+.tile+.tile+.tile+.tile){grid-template-columns:repeat(3,minmax(0,1fr))}
+html.tab.wide #tiles:has(>[data-tile="bell"]+.tile+.tile+.tile+.tile)>[data-tile="bell"]{grid-column:span 2}
+
+/* sideways: keep tiles short enough that they all fit without scrolling */
+html.tab.wide [data-tile="bell"] .t-row .t-big{font-size:min(5rem,13cqw)}
+html.tab.wide .tile{padding:12px 16px 12px;gap:4px}
+html.tab.wide .t-foot .ft.tapbtn,html.tab.wide .t-foot .finbtn{min-height:58px}
+html.tab.wide .rembtn{min-height:46px;margin-top:4px}
+html.tab.wide .t-main{margin-top:4px}
+html.tab.wide .t-main .t-foot .ft.tapbtn{height:128px}
+html.tab.wide [data-tile="sb"] .t-main .t-foot .ft.tapbtn{width:200px;height:88px}
+html.tab.wide [data-tile="sb"] .sbrot{margin-top:4px}
+html.tab.wide [data-tile="sb"] .sbrot button{min-height:46px}
+@media (max-height:860px){
+  html.tab.wide .bar{padding-block:6px}
+  html.tab.wide .mainc{padding-top:8px;gap:8px}
+  html.tab.wide #tiles{gap:10px}
+  html.tab.wide .tile{padding-block:8px}
+  html.tab.wide .t-foot{margin-top:4px;padding-top:5px}
+  html.tab.wide .t-foot .ft.tapbtn,html.tab.wide .t-foot .finbtn{min-height:52px}
+  html.tab.wide .mainc .info .fld input{min-height:44px}
+  html.tab.wide [data-tile="bell"] .t-row .t-big{font-size:4rem}
+  html.tab.wide .t-main .t-foot .ft.tapbtn{height:112px}
+}
+/* smaller tablets held upright: keep the clock on the top row */
+@media (max-width:899px){
+  html.tab .bar{gap:8px}
+  html.tab .bar h1{font-size:1.4rem;margin-right:0}
+  html.tab .modesw a{padding:8px 14px}
+  html.tab #vl-mic{min-width:88px}
+  html.tab .clock{font-size:2rem}
+}
+/* cards never wider than their column; the air table fits the side panel */
+html.tab .side>details{min-width:0;grid-template-columns:minmax(0,1fr)}
+html.tab.wide .tb{font-size:.85rem}
+html.tab.wide .tb th,html.tab.wide .tb td{padding:6px 3px}
+html.tab.wide .tb th{font-size:.62rem;letter-spacing:0}

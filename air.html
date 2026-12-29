@@ -282,6 +282,8 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
 }
 @media (max-width:380px){.plan{grid-template-columns:4.6em minmax(0,1fr) 4.4em}.seg button{font-size:.95rem}}
 </style>
+<link rel="stylesheet" href="tablet.css">
+<script src="tablet.js"></script>
 </head>
 <body>
 
@@ -300,8 +302,11 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
 <div id="edge" aria-hidden="true"></div>
 
 <main>
+<div class="mainc">
   <div id="tiles"></div>
   <p class="hint">Tap the button on a tile to stamp that time. Hold a tile, or tap ›, for times, stops and corrections.</p>
+</div>
+<div class="side">
 
   <div class="info">
     <label class="fld"><span>Location</span><input type="text" id="i-loc" data-info="loc" autocomplete="off" placeholder="Site / vessel"></label>
@@ -359,6 +364,7 @@ input[type="time"]{background:var(--raise);border:1px solid var(--line);border-r
   </details>
 
   <p class="hint">Backup aid only. The dive control timers, the printed tables and the official dive record take priority. Alarms are reliable only while the app is open and the screen is on. Turn on Screen on during a dive.</p>
+</div>
 </main>
 
 <section id="detail" hidden aria-modal="true" role="dialog"></section>
@@ -705,7 +711,7 @@ function paintTile(id,now){const el=document.querySelector(`.tile[data-tile="${i
   {const n=big.length,be=el.querySelector('.t-big'),bc='t-big'+(!l?' idle':n>7?' xlong':n>6?' long':'')+(left?' left':'');if(be.className!==bc||be.dataset.n!==String(n)){be.className=bc;be.dataset.n=n;be.style.fontSize=''}
     if(be.clientWidth&&be.scrollWidth>be.clientWidth)be.style.fontSize=Math.floor(parseFloat(getComputedStyle(be).fontSize)*be.clientWidth/be.scrollWidth*.98)+'px'}}
 function noteHtml(sc){return(sc.notes||[]).map(n=>`<span class="${n.c}">${esc(n.t)}</span>`).join('<br>')}
-function planLine(d){const p=P(),depth=depthOf(d);if(depth==null)return '<span class="w">Enter the depth below the tiles</span>';const g=gasInfo(depth,d);
+function planLine(d){const p=P(),depth=depthOf(d);if(depth==null)return '<span class="w">Enter the depth '+(document.documentElement.classList.contains('wide')?'on the right':'below the tiles')+'</span>';const g=gasInfo(depth,d);
   if(g.err)return `<span class="c">${esc(g.err)}</span>`;
   let s=`${fmtD(depth)} m · ${g.label}${g.ead!=null?' · EAD '+g.ead+' m'+(g.eadF?' (formula)':''):''}`;
   if(p.mode==='B'){const L=lookup(depth,0,0,d);if(!L.err)s+=` · no-stop limit ${L.ns===Infinity?'none':L.ns+' min'} (${fmtD(L.td)} m table)`}
@@ -729,7 +735,7 @@ function bottomAlarms(d,sc,now){const p=P(),ls=evT(d,'ls').t,depth=sc.depth,cell
     if(ends&&ends-now<=60*SEC&&ends>now)out.sub+=' <span class="w">· row changing</span>'}
   else if(p.mode==='A')out.sub=sc.stops&&sc.stops.length?'Stops entered: '+sc.stops.map(s=>s.depth+' m '+s.min).join(', '):(p.method==='nostop'?'No-stop dive':'No stops entered yet · hold the tile to enter them');
   // the inputs sit below the tiles, so a dive running with no depth must say so here
-  if(depth==null){bump('warn');out.sub='No depth entered: limits and their alarms are off. Enter it below the tiles.'+(out.sub?'<br>'+out.sub:'')}
+  if(depth==null){bump('warn');out.sub='No depth entered: limits and their alarms are off. Enter it '+(document.documentElement.classList.contains('wide')?'on the right':'below the tiles')+'.'+(out.sub?'<br>'+out.sub:'')}
   out.cls='sev-'+worst;return out}
 
 /* ---------- detail panel ---------- */
