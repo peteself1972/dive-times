@@ -975,8 +975,8 @@ function logText(){const now=Date.now(),p=P(),I=state.info;
     s+=`Left surface to ${isDone(d)?'finish':'now'}: ${ms2((isDone(d)?l.t:now)-ls.t)}${isDone(d)?'':' (dive not finished)'}\n`;
     for(const n of sc.notes||[])s+=`Note: ${n.t.replace(/₂/g,'2')}\n`;
     if(sc.err)s+=`Note: ${sc.err.replace(/₂/g,'2')}\n`}
-  return s.replace(/₂/g,'2').trim()}
-function resetDive(){undoInfo=null;clearTimeout(undoTimer);document.getElementById('undo').hidden=true;state.divers.forEach(d=>{d.ev=[];delete d.rem;d.depth='';d.stopsA={};delete d.note});fired.clear();acked.clear();syncTeam();save();render()}
+  return s.replace(/₂/g,'2').trim()+(window.VL?VL.text():'')}
+function resetDive(){if(window.VL)VL.clear();undoInfo=null;clearTimeout(undoTimer);document.getElementById('undo').hidden=true;state.divers.forEach(d=>{d.ev=[];delete d.rem;d.depth='';d.stopsA={};delete d.note});fired.clear();acked.clear();syncTeam();save();render()}
 function renderSettings(){const s=S(),f=document.getElementById('setform');if(f.contains(document.activeElement))return;
   const n=(k,l)=>`<label for="s-${k}">${l}</label><input type="number" min="1" max="60" id="s-${k}" data-set="${k}" data-kind="n" value="${s[k]}">`;
   f.innerHTML=`<label for="s-strict">Exact depth/time uses next table and row</label><input type="checkbox" id="s-strict" data-set="strict" data-kind="b" ${s.strict?'checked':''}>`
@@ -1087,6 +1087,7 @@ const refit=()=>{document.querySelectorAll('.t-big').forEach(e=>e.style.fontSize
 addEventListener('resize',refit);if(document.fonts)document.fonts.ready.then(refit);
 render();setInterval(tick,1000);
 </script>
+<script src="voice.js"></script>
 
 </body>
 </html>

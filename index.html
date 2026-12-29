@@ -570,8 +570,8 @@ function runText(){const now=Date.now(),b=bcalc(now),day=new Date(state.bell[0]?
     if(c.phase==='ready'){s+=`${who}: did not dive\n`;continue}
     s+=`${who}: in water ${c.stints.length>1?c.stints.map(v=>dur(v)).join(' + ')+' = ':''}${dur(c.water)}`;
     s+=`, back in bell ${dur(c.bellT)}${c.phase==='done'?'':' (dive not finished)'}\n`}
-  return s.trim()}
-function resetRun(){undoInfo=null;clearTimeout(undoTimer);document.getElementById('undo').hidden=true;state.bell=[];state.divers.forEach(d=>d.ev=[]);fired.clear();acked.clear();save();render()}
+  return s.trim()+(window.VL?VL.text():'')}
+function resetRun(){if(window.VL)VL.clear();undoInfo=null;clearTimeout(undoTimer);document.getElementById('undo').hidden=true;state.bell=[];state.divers.forEach(d=>d.ev=[]);fired.clear();acked.clear();save();render()}
 function renderSettings(){const s=S(),f=document.getElementById('setform');if(f.contains(document.activeElement))return;
   const t=(k,l)=>`<label for="s-${k}">${l}</label><input type="text" inputmode="numeric" id="s-${k}" data-set="${k}" data-kind="hm" value="${hm(s[k])}">`;
   const n=(k,l)=>`<label for="s-${k}">${l}</label><input type="number" min="1" max="120" id="s-${k}" data-set="${k}" data-kind="n" value="${s[k]}">`;
@@ -615,6 +615,7 @@ document.querySelector('[data-mode-go="air"]').addEventListener('click',e=>{cons
 render();setInterval(tick,1000);
 </script>
 <script src="plan.js"></script>
+<script src="voice.js"></script>
 
 </body>
 </html>
