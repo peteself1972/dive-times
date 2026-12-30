@@ -34,11 +34,24 @@ const normProfile=p=>deepMerge(clone(BLANK),p||{});
 /* ---------- plan storage (separate from the timer state) ---------- */
 const DEFJOB={name:'',diver:'',dmin:'',bell:'',storage:'',sm:'',off:'',stype:'subsea',structure:'',lat:'',seabed:'',umb:'',bovol:'',bop:'',
   banks:[{name:'Bank 1',v:'',p:''},{name:'Bank 2',v:'',p:''},{name:'Bank 3',v:''+'',p:''}],o2:{v:'',p:''},bankMix:['','',''],cobraP:['','','']};
-let P={profiles:{},active:'',job:clone(DEFJOB),reading:null};
+let P={profiles:{},active:'',vessel:'',vjobs:{},job:clone(DEFJOB),reading:null};
 try{const s=JSON.parse(localStorage.getItem(PKEY));if(s&&typeof s==='object')P={...P,...s}}catch(e){}
-P.job=deepMerge(clone(DEFJOB),P.job);if(!Array.isArray(P.job.banks)||!P.job.banks.length)P.job.banks=clone(DEFJOB.banks);
+const normJob=j=>{j=deepMerge(clone(DEFJOB),j||{});if(!Array.isArray(j.banks)||!j.banks.length)j.banks=clone(DEFJOB.banks);return j};
+P.job=normJob(P.job);if(!P.vjobs||typeof P.vjobs!=='object')P.vjobs={};
 for(const id in P.profiles)P.profiles[id]=normProfile(P.profiles[id]);
-function psave(){try{localStorage.setItem(PKEY,JSON.stringify(P))}catch(e){toast('Could not save the dive plan on this phone')}}
+const vessels=()=>{const r=P.profiles[P.active];return r&&Array.isArray(r.vessels)?r.vessels:[]};
+const V=()=>vessels().find(v=>v.id===P.vessel)||null;
+const vkey=()=>P.vessel?P.active+'|'+P.vessel:'';
+if(P.vessel&&!V()){P.vjobs[vkey()]=P.job;P.vessel='';P.job=normJob(P.vjobs['']);}
+// the bell figures belong to the vessel, so they travel with the profile file; depths and names do not
+const setupOf=j=>({banks:j.banks.map(b=>({name:b.name,v:b.v})),o2:j.o2.v,off:j.off,umb:j.umb});
+const setupFilled=u=>!!u&&((u.banks||[]).some(b=>num(b.v)!=null)||num(u.o2)!=null||num(u.off)!=null);
+const jobFrom=u=>{const j=clone(DEFJOB);if(u){if(Array.isArray(u.banks)&&u.banks.length)j.banks=u.banks.map((b,i)=>({name:b.name||'Bank '+(i+1),v:String(b.v??''),p:''}));j.o2.v=String(u.o2??'');j.off=String(u.off??'');j.umb=String(u.umb??'')}return j};
+// each vessel keeps its own depths and set-up: nothing carries over from one ship to another
+function goTo(profile,vessel){P.vjobs[vkey()]=P.job;P.active=profile;P.vessel=vessel||'';if(P.vessel&&!V())P.vessel='';
+  const v=V(),k=vkey();P.job=normJob(P.vjobs[k]||(v?jobFrom(v.setup):null));delete P.vjobs[k];psave()}
+const diving=()=>{try{return ['off','on'].includes(bcalc(Date.now()).phase)||inWater().length>0}catch(e){return false}};
+function psave(){const v=V();if(v)v.setup=setupOf(P.job);try{localStorage.setItem(PKEY,JSON.stringify(P))}catch(e){toast('Could not save the dive plan on this phone')}}
 const R=()=>P.profiles[P.active]||null;
 
 /* ---------- helpers ---------- */
@@ -47,6 +60,23 @@ const has=(...a)=>a.every(x=>x!=null&&isFinite(x));
 const abs=d=>d/10+1;
 const f1=x=>(Math.round(x*10)/10).toFixed(1),f2=x=>(Math.round(x*100)/100).toFixed(2);
 const ref=k=>{const r=R();return r&&r.refs&&r.refs[k]?' ('+r.refs[k]+')':''};
+
+/* bailout: the rules give the usual type, each job can change it */
+const BT=()=>['cobra','standard'].includes(P.job.btype)?P.job.btype:(R()?R().bailout.type:'cobra');
+
+/* ---------- umbilical drawings held with the vessel ----------
+   A bell to nearest hazard, B bell to tend point, C tend point to diver, D tend point to nearest hazard.
+   Between table depths the next shallowest row is used, never a value in between. */
+const cfgs=()=>{const v=V(),a=v&&v.umb&&Array.isArray(v.umb.configs)?v.umb.configs:[];return a};
+const cfgsFor=bell=>cfgs().filter(c=>c.bell==='any'||c.bell===bell);
+const cfg=()=>{if(!P.job.bellSide)return null;const a=cfgsFor(P.job.bellSide);return a.find(c=>c.id===P.job.cfg)||a.find(c=>!c.B)||null};
+const dn1=x=>Math.floor(x*10+1e-6)/10;
+function umbCalc(bell){const c=cfg();if(!c||bell==null)return null;const o={c,B:c.B||0,ext:!!c.B},rows=c.rows;
+  const row=[...rows].reverse().find(x=>x[0]<=bell);if(!row)return{...o,none:`Bell ${bell} msw is shallower than the first depth on the drawing (${rows[0][0]} m)`};
+  o.row=row;o.deeper=bell>rows[rows.length-1][0];o.max=row[1];if(o.max==null)return{...o,none:`NO DIVE on this set-up with the bell at ${bell} msw (drawing row ${row[0]} m)`};
+  const pl=num(P.job.planC);o.C=pl!=null?pl:o.max;o.planned=pl!=null;
+  if(pl!=null&&pl>o.max)o.over=true;if(o.ext&&o.C<o.B+2)o.short=true;
+  o.diver=dn1(o.B+o.C);o.bellman=dn1(o.B+o.C+2);return o}
 
 /* ---------- tables ---------- */
 function excRow(D){const r=R();if(!r)return null;const t=r.tables.exc;for(const row of t)if(row[0]===D)return row;return null}
@@ -71,9 +101,9 @@ function cobraMinPress(d,need){const r=R(),row=cobraRow(d);if(!row||need==null)r
 
 /* ---------- the numbers ---------- */
 function nums(){const r=R(),J=P.job,n=k=>num(J[k]);
-  const d=n('diver'),dmin=n('dmin'),b=n('bell'),st=n('storage'),sm=n('sm'),off=n('off')??0,stype=['none','surface'].includes(J.stype)?J.stype:'subsea',str=stype==='subsea'?n('structure'):null,lat=stype==='none'?null:n('lat'),sb=n('seabed'),umb=n('umb');
+  const d=n('diver'),dmin=n('dmin'),b=n('bell'),st=n('storage'),sm=n('sm'),off=n('off')??0,stype=['none','surface'].includes(J.stype)?J.stype:'subsea',str=stype==='subsea'?n('structure'):null,lat=stype==='none'?null:n('lat'),sb=n('seabed'),U=cfgs().length?umbCalc(b):null,umb=cfgs().length?(U&&U.diver!=null?U.diver:null):n('umb');
   const cl=b!=null?+(b+off).toFixed(1):null;const Pd=d!=null?abs(d):null,Pb=b!=null?abs(b):null;
-  const N={r,d,dmin,b,st,sm,off,cl,str,sb,umb,stype,lat,P:Pd,B:Pb};
+  const N={r,d,dmin,b,st,sm,off,cl,str,sb,umb,U,stype,lat,P:Pd,B:Pb};
   if(!r)return N;
   const pp=r.pp,pct=(x,Pa)=>has(x)&&Pa?+(x/Pa*100).toFixed(2):null;
   N.dv=Pd?[['max',pp.diver.max],['optimum',pp.diver.opt],['min',pp.diver.min]].filter(x=>has(x[1])).map(([l,x])=>[x,l,pct(x,Pd)]):[];
@@ -82,13 +112,13 @@ function nums(){const r=R(),J=P.job,n=k=>num(J[k]);
   const o=pp.obg;if(Pb&&has(o.min,o.max)){N.obg={min:pct(o.min,Pb),opt1:has(o.opt1)?pct(o.opt1,Pb):null,opt2:has(o.opt2)?pct(o.opt2,Pb):null,max:pct(o.max,Pb),
     maxDrop:sb!=null?pct(o.max,abs(sb)):null}}
   // bailout
-  const bo=r.bailout;N.need=umb!=null&&has(bo.minPer10m)?umb/10*bo.minPer10m:null;
+  const bo={...r.bailout,type:BT()};N.need=umb!=null&&has(bo.minPer10m)?umb/10*bo.minPer10m:null;
   if(bo.type==='cobra'){const lim=d!=null?cobraLimits(d):null,limB=b!=null?cobraLimits(b):null;
     N.cobraWin=lim&&limB?{min:Math.max(lim.min,limB.min),max:Math.min(lim.max,limB.max)}:lim;
     if(d!=null){const m=cobraMinPress(d,N.need||0);N.cobraMin=m==null?null:Math.max(m,bo.cobraFloor||0)}}
   const bovol=n('bovol'),bop=n('bop');
   if(bo.type!=='cobra'&&d!=null&&has(bovol,bop,bo.rate,bo.regLoss,bo.fillPct)){const f=1-bo.fillPct/100,avail=bop*f-bo.regLoss-Pd;
-    N.std={vol:bovol,fill:bop,avail,dur:avail>0?avail*bovol/(bo.rate*Pd):0,minP:N.need!=null?(bo.rate*Pd*N.need/bovol+bo.regLoss+Pd)/f:null}}
+    N.std={vol:bovol,fill:bop,avail,dur:avail>0?avail*bovol/(bo.rate*Pd):0,minP:N.need!=null?(bo.rate*Pd*N.need/bovol+bo.regLoss+Pd)/f:null};if(has(bo.minPer10m)&&bo.minPer10m>0)N.std.maxU=dn1(N.std.dur*10/bo.minPer10m)}
   // reclaim
   if(Pb)N.rec={abs:Pb,bpr:Pb-1,psi:(Pb-1)*14.5,suc:has(r.reclaim.suction)?r.reclaim.suction:null};
   // OBG and O2 minimums
@@ -102,6 +132,12 @@ function nums(){const r=R(),J=P.job,n=k=>num(J[k]);
 
 /* ---------- checks ---------- */
 function checks(N){const r=N.r,out=[];if(!r)return out;const{d,b,st,cl,str,sb,B}=N;
+  {const u=N.U;if(u){const rf=' ('+u.c.ref+')';if(u.none)out.push(['bad','STOP: '+u.none+rf]);
+    else{if(u.over)out.push(['bad',`STOP: planned ${u.ext?'C':'umbilical'} ${u.C} m is over the ${u.max} m maximum${rf}`]);
+      if(u.short)out.push(['bad',`STOP: C ${u.C} m must be at least 2 m more than B (${u.B} m), so divers can return straight to the bell${rf}`]);
+      if(!u.over&&!u.short)out.push(['ok',`Umbilicals within the drawing: ${u.ext?'C ':''}${u.C} m, maximum ${u.max} m at the ${u.row[0]} m row${rf}`])}}
+   if(N.need!=null){if(N.std)out.push(N.std.dur>=N.need?['ok',`Twinset lasts ${f1(N.std.dur-.05<0?0:Math.floor(N.std.dur*10+1e-6)/10)} min, ${f1(N.need)} min needed${ref('bailout')}`]:['bad',`STOP: bailout too short. It covers ${N.std.maxU??0} m of umbilical, ${N.umb} m planned${ref('bailout')}`]);
+     else if(BT()==='cobra'&&N.cobraMin===Infinity)out.push(['bad',`STOP: COBRA cannot cover ${f1(N.need)} min at this depth${ref('bailout')}`])}}
   if(st!=null&&(d!=null||N.dmin!=null)){const c=excEnv(st,d!=null?Math.max(d,b||0):st,N.dmin!=null?Math.min(N.dmin,b||Infinity):(b||st));if(c&&c.type!=='none')out.push([c.lvl,'Divers'+(b!=null?' and bell':'')+': '+c.title+'. '+c.msg])}
   if(st!=null&&b!=null){const c=excEnv(st,b,b);if(c&&c.type&&c.type!=='none')out.push([c.lvl,`Bell ${b} msw from storage ${st} msw (bellman is an excursion diver too): ${c.title}`])}
   const so=r.standoff;
@@ -130,7 +166,7 @@ function gaps(){const r=R();if(!r)return['No rules profile loaded'];const g=[];
   need(has(r.pp.diver.min,r.pp.diver.max),'Diver ppO2 limits');need(has(r.pp.bell.min,r.pp.bell.max),'Bell ppO2 limits');need(has(r.pp.obg.min,r.pp.obg.max),'Onboard gas ppO2 limits');
   need(has(r.co2.mbar),'CO2 limit');need(has(r.bailout.minPer10m),'Bailout minutes per 10 m');need(has(r.obg.minutes,r.obg.rate,r.obg.residual),'OBG minimum rule');
   need(has(r.o2.lpm,r.o2.hours,r.o2.men,r.o2.residual),'Bell O2 reserve rule');need(has(r.standoff.ok,r.standoff.min),'Standoff distances');{const J=P.job;if(J.stype==='surface'||(J.stype!=='none'&&num(J.lat)!=null))need(has(r.standoff.lat),'Minimum lateral distance')}
-  need(r.tables.exc.length,'Excursion table');if(r.bailout.type==='cobra')need(r.tables.cobraDur.length&&r.tables.cobraP.length,'COBRA duration table'),need(r.tables.cobraMix.length,'COBRA gas mix table');
+  need(r.tables.exc.length,'Excursion table');if(BT()==='cobra')need(r.tables.cobraDur.length&&r.tables.cobraP.length,'COBRA duration table'),need(r.tables.cobraMix.length,'COBRA gas mix table');
   return g}
 
 /* ---------- sketch ---------- */
@@ -207,6 +243,9 @@ const css=document.createElement('style');css.textContent=`
 .pl-status.done .st{color:var(--ok)}
 .pl-status .miss{display:flex;flex-wrap:wrap;gap:6px}
 .pl-status .miss button{min-height:36px}
+.pl-ves{display:flex;align-items:center;gap:12px;margin-bottom:12px}.pl-ves label{font-weight:700}
+.pl-ves select,.pl-sel{flex:1;min-width:0;background:var(--raise);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:48px;font:inherit;font-weight:600}
+.pl-sel{grid-column:1/-1;width:100%}
 .pl-vsum{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .pl-vsum span{color:var(--fg);font-variant-numeric:tabular-nums}
 .pl-step{font-family:var(--f-display);font-weight:700;color:var(--accent);margin-right:6px}
@@ -221,14 +260,14 @@ function paint(){if(sec.contains(document.activeElement)&&document.activeElement
   const r=R();
   const head=`<div class="dhead"><button class="back" data-pa="close">‹ Back</button><h2>${view==='rules'?'Rules':'Dive plan'}</h2></div>
    <div class="pl-tabs"><button class="chipbtn" data-pa="v-plan" aria-pressed="${view==='plan'}">Plan</button><button class="chipbtn" data-pa="v-rules" aria-pressed="${view==='rules'}">Rules</button>
-   <span class="hint" style="align-self:center">${r?'Rules: <b>'+esc(r.name)+'</b>':'No rules loaded'}</span></div>`;
+   <span class="hint" style="align-self:center">${r?'Rules: <b>'+esc(r.name)+'</b>'+(V()?' · <b>'+esc(V().name)+'</b>':''):'No rules loaded'}</span></div>`;
   sec.innerHTML=`<div class="dwrap">${head}${view==='rules'?rulesHtml():planHtml()}</div>`;paintOut()}
 
 /* ---------- input form: vessel set-up (once) + job depths in water-column order ---------- */
 let vEdit=false;
 // [key, label, sub-hint, unit, required]
-const VFIELDS=()=>{const r=R(),f=[['off','Clump hangs below bell','Distance from the bell to the clump weight','m',1],['umb','Max excursion umbilical','Longest umbilical the divers will have out','m',1]];
-  if(r&&r.bailout.type!=='cobra')f.push(['bovol','Bailout cylinder floodable volume','','L',1],['bop','Bailout cylinder fill pressure','','bar',1]);return f};
+const VFIELDS=()=>{const r=R(),f=[['off','Clump hangs below bell','Distance from the bell to the clump weight','m',1],...(cfgs().length?[]:[['umb','Max excursion umbilical','Longest umbilical the divers will have out','m',1]])];return f};
+const BF=()=>BT()==='cobra'?[]:[['bovol','Total bailout volume','Both bottles together, floodable','L',1],['bop','Bailout fill pressure','What the bottles are charged to','bar',1]];
 const JFIELDS=[['storage','Storage depth','Chamber storage depth','msw',1],['sm','Short mark (S/M)','','msw',1],['bell','Bell depth','Fills the Depth box on the main screen','msw',1],
   ['diver','Divers deepest','Deepest the divers will work','msw',1],['dmin','Divers shallowest','Optional: only if they work shallower than storage','msw',0],
   ['structure','Structure top','Top of the structure or asset','msw',1],['seabed','Seabed','','msw',1]];
@@ -243,17 +282,25 @@ function missing(){const out=[];const J=P.job;
   J.banks.forEach((bk,i)=>{if(num(bk.v)==null)out.push({k:'pb-'+i+'v',l:(bk.name||'Bank '+(i+1))+' volume',v:1})});
   if(num(J.o2.v)==null)out.push({k:'po-v',l:'O2 cylinder volume',v:1});
   VFIELDS().forEach(f=>{if(f[4]&&!filled(f[0]))out.push({k:'pj-'+f[0],l:f[1],v:1})});
-  JF().forEach(f=>{if(f[4]&&!filled(f[0]))out.push({k:'pj-'+f[0],l:f[1]})});return out}
+  if(cfgs().length&&!J.bellSide)out.push({k:'pl-bell',l:'Which bell'});
+  JF().concat(BF()).forEach(f=>{if(f[4]&&!filled(f[0]))out.push({k:'pj-'+f[0],l:f[1]})});return out}
 const stypeRow=()=>{const t=stypeOf();return `<div class="pl-row" data-row="pj-stype"><label>Structure<small>${esc(STYPES.find(x=>x[0]===t)[2])}</small></label>
   <span style="grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap">${STYPES.map(([k,l])=>`<button type="button" class="chipbtn" data-pa="stype" data-v="${k}" aria-pressed="${t===k}">${l}</button>`).join('')}</span><div class="pl-w"></div></div>`};
+const chips=(pa,list,cur)=>`<span style="grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap">${list.map(([k,l])=>`<button type="button" class="chipbtn" data-pa="${pa}" data-v="${k}" aria-pressed="${String(cur)===String(k)}">${l}</button>`).join('')}</span><div class="pl-w"></div>`;
+const vesselPick=()=>{const vs=vessels();if(!vs.length)return'';return `<div class="box pl-ves"><label for="pl-vessel">Vessel</label><select id="pl-vessel" data-pa="vessel"><option value="">${P.vessel?'No vessel':'Choose vessel'}</option>${vs.map(v=>`<option value="${esc(v.id)}" ${v.id===P.vessel?'selected':''}>${esc(v.name)}</option>`).join('')}</select></div>`};
+const bellRows=()=>{if(!cfgs().length)return'';const s=P.job.bellSide,c=cfg();return `<div class="pl-row" data-row="pl-bell"><label>Bell</label><span id="pl-bell" tabindex="-1" style="display:none"></span>${chips('bellside',[['port','Port'],['stbd','Starboard']],s)}</div>
+  ${s?`<div class="pl-row opt" data-row="pl-cfg"><label for="pl-cfg">Umbilical set-up<small>${esc(c?c.ref:'')}</small></label><select id="pl-cfg" data-pa="cfg" class="pl-sel">${cfgsFor(s).map(x=>`<option value="${esc(x.id)}" ${c&&c.id===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select><div class="pl-w"></div></div>
+  ${inRow('pj-planC','data-pj="planC"',c&&c.B?'Planned C':'Planned umbilical',(c&&c.B?'Golden gate to diver. ':'')+'Leave blank to use the drawing maximum','m',P.job.planC,0,'max')}`:''}`};
+const bailRows=()=>{const t=BT();return `<div class="pl-row" data-row="pl-bail"><label>Bailout</label>${chips('btype',[['cobra','COBRA'],['standard','Twinset']],t)}</div>
+  ${t==='standard'?`<div class="pl-row" data-row="pl-tw"><label>Bottle size</label>${chips('twin',[[14,'2 × 7 L'],[20,'2 × 10 L'],[24,'2 × 12 L']],num(P.job.bovol))}</div>`+BF().map(f=>inRow('pj-'+f[0],`data-pj="${f[0]}"`,f[1],f[2],f[3],P.job[f[0]],f[4])).join(''):''}`};
 const vesselDone=()=>!missing().some(m=>m.v);
 const inRow=(id,data,label,sub,unit,val,req,ph='')=>`<div class="pl-row${req?'':' opt'}" data-row="${id}"><label for="${id}">${label}${sub?`<small>${sub}</small>`:''}</label>
   <span class="pl-in"><input id="${id}" ${data} inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="${ph||(req?'enter':'optional')}" value="${esc(val??'')}"><i>${unit}</i></span><div class="pl-w" data-w="${id}"></div></div>`;
 function vesselHtml(){const J=P.job;
   if(vesselDone()&&!vEdit){const banks=J.banks.map(b=>num(b.v)).join(' / ');
-    return `<div class="box" style="padding:10px 14px"><div class="pl-vsum"><div><h3 style="margin-top:0"><span class="pl-step">1</span>Vessel set-up ✓</h3>
-      <span>${J.banks.length} banks ${banks} L · O2 ${num(J.o2.v)} L · clump ${num(J.off)} m · umbilical ${num(J.umb)} m</span></div><button class="chipbtn" data-pa="vedit">Edit</button></div></div>`}
-  return `<div class="box"><h3><span class="pl-step">1</span>Vessel set-up</h3><p class="hint">Fill in once for the vessel. It stays set for every job.</p>
+    return `<div class="box" style="padding:10px 14px"><div class="pl-vsum"><div><h3 style="margin-top:0"><span class="pl-step">1</span>${esc(V()?V().name:'Vessel')} set-up ✓</h3>
+      <span>${J.banks.length} banks ${banks} L · O2 ${num(J.o2.v)} L · clump ${num(J.off)} m${cfgs().length?'':' · umbilical '+num(J.umb)+' m'}</span></div><button class="chipbtn" data-pa="vedit">Edit</button></div></div>`}
+  return `<div class="box"><h3><span class="pl-step">1</span>${esc(V()?V().name:'Vessel')} set-up</h3><p class="hint">Fill in once for the vessel. It stays set for every job.</p>
     ${J.banks.map((bk,i)=>inRow('pb-'+i+'v',`data-pb="${i}.v"`,esc(bk.name||'Bank '+(i+1))+' volume',i===0?'OBG bank floodable volume':'','L',bk.v,1)).join('')}
     <div class="actions" style="margin:6px 0"><button class="chipbtn" data-pa="addbank">+ Add bank</button>${J.banks.length>1?'<button class="chipbtn" data-pa="delbank">Remove last bank</button>':''}</div>
     ${inRow('po-v','data-po="v"','O2 cylinder volume','Bell onboard O2','L',J.o2.v,1)}
@@ -263,11 +310,13 @@ function planHtml(){const r=R();
   if(!r)return `<div class="pl-warnbox"><b>No rules loaded.</b> The plan needs your company's limits. Go to <b>Rules</b> to load your profile file or make one.</div>`;
   const J=P.job;
   return `<div class="pl-status" id="pl-status"></div>
-   ${vesselHtml()}
+   <div class="pl-left">${vesselPick()}${vesselHtml()}</div>
    <div class="box"><h3><span class="pl-step">2</span>This job · top to bottom</h3>
     <div class="pl-row opt"><label for="pj-name">Job / location<small>Fills Location on the main screen if empty</small></label><span class="pl-in"><input id="pj-name" class="txt" data-pj="name" enterkeyhint="next" autocomplete="off" placeholder="optional" value="${esc(J.name)}"></span><div class="pl-w"></div></div>
+    ${bellRows()}
     ${(()=>{let done=false;return JF().map(f=>{let x='';if(!done&&['structure','lat','seabed'].includes(f[0])){done=true;x=stypeRow()}
       return x+inRow('pj-'+f[0],`data-pj="${f[0]}"`,f[1],f[2],f[3],J[f[0]],f[4])}).join('')})()}
+    ${bailRows()}
     <div id="pl-sketch" style="margin-top:10px"></div>
     <div class="actions" style="margin-top:10px"><button class="act ghost" data-pa="newjob">New job (clear depths)</button></div></div>
    <div id="pl-out"></div>`}
@@ -290,9 +339,11 @@ function paintLive(){const st=sec.querySelector('#pl-status');if(!st)return;cons
   // status strip: one line so it never hides the box you are typing in
   const wk=Object.keys(w);
   if(m.length){st.className='pl-status';st.innerHTML=`<div class="pl-vsum"><span class="st">${m.length} to fill</span><button class="chipbtn" data-pa="goto" data-k="${m[0].k}">Next: ${esc(m[0].l)} ›</button></div>`}
+  else if(checks(N).some(c=>c[0]==='bad')){const bad=checks(N).filter(c=>c[0]==='bad');st.className='pl-status';st.style.borderColor='var(--crit)';
+    st.innerHTML=`<div class="st" style="color:var(--crit)">${bad.length} check${bad.length>1?'s':''} failing</div>${bad.map(c=>`<div style="margin:4px 0;font-weight:600">${esc(c[1])}</div>`).join('')}<div class="actions"><button class="act ghost" data-pa="viewcard">View card</button><button class="act ghost" data-pa="pdf">Share PDF</button></div>`}
   else if(wk.length){st.className='pl-status';st.style.borderColor='var(--warn)';st.innerHTML=`<div class="pl-vsum"><span class="st" style="color:var(--warn)">${wk.length} to check</span><button class="chipbtn" data-pa="goto" data-k="${wk[0]}">Show ›</button></div>`}
   else{st.className='pl-status done';st.innerHTML=`<div class="st">Card complete ✓</div><div class="actions"><button class="act" data-pa="viewcard">View card</button><button class="act ghost" data-pa="pdf">Share PDF</button></div>`}
-  if(!wk.length||m.length)st.style.borderColor=''}
+  if(m.length||(!wk.length&&!checks(N).some(c=>c[0]==='bad')))st.style.borderColor=''}
 
 function paintOut(){const el=sec.querySelector('#pl-out');if(!el)return;const N=nums(),r=N.r;if(!r){el.innerHTML='';return}
   const g=gaps();let h='';
@@ -300,18 +351,25 @@ function paintOut(){const el=sec.querySelector('#pl-out');if(!el)return;const N=
   const col=(title,depth,rows,co2,extra)=>`<div class="h">${title}<span>${depth!=null?depth+' msw':'–'}</span></div><div class="h" style="justify-content:flex-end">O2 %</div>`
     +rows.map(([x,l,o])=>`<div class="${l==='optimum'?'opt':''}"><span class="lbl">ppO2 ${l}</span>${x}</div><div class="${l==='optimum'?'opt':''}" style="justify-content:flex-end">${o??'–'} %</div>`).join('')
     +`<div><span class="lbl">CO2 max</span></div><div style="justify-content:flex-end">${co2!=null?co2+' ppm':'–'}</div>`+extra;
-  const dEx=N.r.bailout.type==='cobra'?`<div><span class="lbl">COBRA min</span></div><div style="justify-content:flex-end">${N.cobraMin!=null?(isFinite(N.cobraMin)?N.cobraMin+' bar':'not achievable'):'–'}</div><div><span class="lbl">COBRA O2</span></div><div style="justify-content:flex-end">${N.cobraWin?N.cobraWin.min+'–'+N.cobraWin.max+' %':'–'}</div>`
+  const dEx=BT()==='cobra'?`<div><span class="lbl">COBRA min</span></div><div style="justify-content:flex-end">${N.cobraMin!=null?(isFinite(N.cobraMin)?N.cobraMin+' bar':'not achievable'):'–'}</div><div><span class="lbl">COBRA O2</span></div><div style="justify-content:flex-end">${N.cobraWin?N.cobraWin.min+'–'+N.cobraWin.max+' %':'–'}</div>`
     :`<div><span class="lbl">Bailout min</span></div><div style="justify-content:flex-end">${N.std&&N.std.minP!=null?Math.ceil(N.std.minP)+' bar':'–'}</div>`;
   const win=N.obg?(N.obg.maxDrop!=null?Math.min(N.obg.max,N.obg.maxDrop):N.obg.max):null;
   const bEx=`<div><span class="lbl">OBG O2 min</span></div><div style="justify-content:flex-end">${N.obg?N.obg.min+' %':'–'}</div><div><span class="lbl">OBG window</span></div><div style="justify-content:flex-end">${N.obg?N.obg.min+'–'+win+' %':'–'}</div>`;
-  h+=`<div class="box" style="padding:10px"><h3>Dive information card${P.job.name?' · '+esc(P.job.name):''}</h3>
+  h+=`<div class="box" style="padding:10px"><h3>Dive information card${V()?' · '+esc(V().name):''}${P.job.name?' · '+esc(P.job.name):''}</h3>
     <div class="pl-two"><div class="pl-grid">${col('DIVERS',N.d,N.dv||[],N.dco2,dEx)}</div><div class="pl-grid">${col('BELL',N.b,N.bl||[],N.bco2,bEx)}</div></div>
     <p class="hint" style="margin-top:8px">O2 % = ppO2 ÷ absolute pressure (depth ÷ 10 + 1). CO2 max = ${has(r.co2.mbar)?r.co2.mbar+' mbar':'limit'} ÷ absolute pressure.${ref('pp')}</p></div>`;
   // bailout
   {let b='';if(N.need!=null)b+=`<div class="pl-k"><span>Required bailout (${N.umb} m umbilical)</span><b>${f1(N.need)} min</b></div>`;
-   if(r.bailout.type==='cobra'&&N.cobraMin!=null)b+=`<div class="pl-k"><span>COBRA min charge</span><b>${isFinite(N.cobraMin)?N.cobraMin+' bar':'not achievable'}</b></div>`;
-   if(N.std)b+=`<div class="pl-k"><span>Open circuit ${N.std.vol} L at ${N.std.fill} bar</span><b>${f1(N.std.dur)} min</b></div>`+(N.std.minP!=null?`<div class="pl-k"><span>Open circuit min pressure</span><b>${Math.ceil(N.std.minP)} bar</b></div>`:'');
+   if(BT()==='cobra'&&N.cobraMin!=null)b+=`<div class="pl-k"><span>COBRA min charge</span><b>${isFinite(N.cobraMin)?N.cobraMin+' bar':'not achievable'}</b></div>`;
+   if(N.std)b+=`<div class="pl-k"><span>Twinset ${N.std.vol} L at ${N.std.fill} bar</span><b>${f1(Math.floor(N.std.dur*10+1e-6)/10)} min</b></div>`+(N.std.maxU!=null?`<div class="pl-k ${N.umb!=null&&N.std.maxU<N.umb?'low':''}"><span>Longest umbilical it covers</span><b>${N.std.maxU} m</b></div>`:'')+(N.std.minP!=null?`<div class="pl-k"><span>Twinset min pressure</span><b>${Math.ceil(N.std.minP)} bar</b></div>`:'');
    h+=`<div class="box" style="padding:10px"><h3>Bailout${esc(ref('bailout'))}</h3>${b||'<p class="hint">Enter diver depth and umbilical length.</p>'}</div>`}
+  // umbilicals
+  if(cfgs().length){const u=N.U;let x='';const k=(a,v,c)=>`<div class="pl-k ${c||''}"><span>${a}</span><b>${v}</b></div>`;
+    if(!u)x='<p class="hint">Pick the bell and enter the bell depth.</p>';else if(u.none)x=`<p style="color:var(--crit);font-weight:700">${esc(u.none)}</p>`;
+    else{x=(u.ext?k('B · bell to '+esc(u.c.tend||'golden gate'),u.B+' m'):'')+k((u.ext?'C max · '+esc(u.c.tend||'golden gate')+' to diver':'Max diver umbilical')+' ('+u.row[0]+' m row)',u.max+' m')+k('Max less 10 % (practical reach)',dn1(u.max*.9)+' m')+(u.planned?k(u.ext?'C planned':'Planned umbilical',u.C+' m',u.over||u.short?'low':''):'')
+      +(u.over||u.short?'<p style="color:var(--crit);font-weight:700">Do not use: see Checks</p>':(u.ext?k('Diver C karabiner at',u.C+' m')+k('Bellman C karabiner at',dn1(u.C+2)+' m'):'')+k('Tie off divers at',u.diver+' m')+k('Tie off bellman at',u.bellman+' m'))}
+    h+=`<div class="box" style="padding:10px"><h3>Umbilicals${u?' · '+esc(u.c.ref):''}</h3>${u?`<p class="hint">${esc((P.job.bellSide==='port'?'Port':'Starboard')+' bell · '+u.c.name)}</p>`:''}${x}
+      ${u&&!u.none?`<p class="hint">Lengths from the helmet connection.${u.ext?' Tend point at bell depth.':''} Drawing is for ${esc(V().umb.basis||'the draught shown on it')}.${u.deeper?` Bell is deeper than the drawing table, so its deepest row (${u.row[0]} m) is used.`:''}</p>`:''}</div>`}
   // reclaim + OBG
   {const q=N.obgReq,o=N.o2r;
    h+=`<div class="pl-two"><div class="box" style="padding:10px"><h3>Reclaim setup</h3>${N.rec?`<div class="pl-k"><span>BPR setting</span><b>${f1(N.rec.bpr)} bar / ${f1(N.rec.psi)} psi</b></div><div class="pl-k"><span>Pressure abs</span><b>${f1(N.rec.abs)} bar</b></div>${N.rec.suc!=null?`<div class="pl-k"><span>Suction</span><b>${N.rec.suc} inHg</b></div>`:''}`:'<p class="hint">Enter the bell depth.</p>'}</div>
@@ -349,6 +407,9 @@ function rulesHtml(){const r=R(),ids=Object.keys(P.profiles);
    <input type="file" id="pr-file" accept=".json,application/json" hidden>
    <p class="hint">Profiles are kept on this phone only. Load your company file once, or build one here. Nothing here is shared with anyone else using the app. Air tables and limits are on the Air screen, under Air rules.</p></div>`;
   if(!r)return h;
+  h+=`<div class="box"><h3>Vessels</h3><p class="hint">Vessels share these rules. Each keeps its own bell set-up, umbilical drawings and depths.</p>
+    ${vessels().map(v=>`<div class="pl-k"><span>${esc(v.name)}<span class="hint" style="display:block">${setupFilled(v.setup)?'Bell set-up saved':'No bell set-up yet'}${v.umb&&v.umb.configs?' · '+v.umb.configs.length+' umbilical drawings':' · no umbilical drawings'}</span></span><button class="chipbtn" data-pa="delves" data-v="${esc(v.id)}">Delete</button></div>`).join('')}
+    <div class="actions" style="margin-top:8px"><input id="pr-ves" placeholder="New vessel name" autocomplete="off" style="flex:1;min-width:10em;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:44px"><button class="act alt" data-pa="addves">Add vessel</button></div></div>`;
   h+=`<div class="box"><h3>Name</h3><div class="set"><label for="pr-name">Profile name</label><input id="pr-name" class="wide" data-pr="name" value="${esc(r.name)}"></div></div>
    <div class="box"><h3>Limits</h3><div class="set">${RF.map(([p,l,u])=>`<label for="rf-${p}">${l} <span class="hint" style="display:inline">${u}</span></label><input id="rf-${p}" data-rf="${p}" inputmode="decimal" value="${getp(r,p)??''}">`).join('')}
     <label for="rf-btype">Bailout type</label><select id="rf-btype" data-pr="bailout.type"><option value="cobra" ${r.bailout.type==='cobra'?'selected':''}>COBRA (tables)</option><option value="standard" ${r.bailout.type==='standard'?'selected':''}>Open circuit</option></select></div>
@@ -377,10 +438,24 @@ function loadTable(k,txt){const r=R(),rows=parseRows(txt);if(!rows.length)return
 
 /* ---------- import / export ---------- */
 function addProfile(p){p=normProfile(p);let id=(p.name||'Profile').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'profile';
-  let n=id,i=2;while(P.profiles[n])n=id+'-'+(i++);P.profiles[n]=p;P.active=n;psave();return n}
+  let n=id,i=2;while(P.profiles[n])n=id+'-'+(i++);P.profiles[n]=p;goTo(n,'');return n}
+const vid=(n,vs)=>{const b=n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'vessel';let id=b,i=2;while(vs.some(v=>v.id===id))id=b+'-'+i++;return id};
+// a file with vessels, for a company already here: take its vessels and drawings, leave this device's rules and typed-in set-ups alone
+function mergeVessels(id,p){const r=P.profiles[id];if(P.active!==id)goTo(id,'');if(!Array.isArray(r.vessels))r.vessels=[];let add=0,upd=0;
+  for(const v of p.vessels){const h=r.vessels.find(x=>x.name.toLowerCase()===v.name.toLowerCase());
+    if(!h){r.vessels.push({...clone(v),id:vid(v.name,r.vessels)});add++;continue}
+    if(v.umb)h.umb=clone(v.umb);if(!setupFilled(h.setup)&&setupFilled(v.setup)){h.setup=clone(v.setup);const k=id+'|'+h.id,put=j=>{const n=jobFrom(v.setup);j.banks=n.banks;j.o2=n.o2;j.off=n.off;j.umb=n.umb};if(P.vessel===h.id)put(P.job);else if(P.vjobs[k])put(P.vjobs[k])}upd++}
+  psave();const bare=x=>{const y=normProfile(clone(x));delete y.vessels;delete y.notes;delete y.air;return JSON.stringify(y)};
+  toast(`${add?add+' vessel'+(add>1?'s':'')+' added':''}${add&&upd?', ':''}${upd?upd+' updated':''}. `+(bare(r)===bare(p)?'Rules unchanged.':'The rules in the file differ from yours and were NOT loaded.'))}
+const okVessels=p=>!('vessels' in p)||Array.isArray(p.vessels)&&p.vessels.every(v=>v&&typeof v.name==='string'&&v.name&&(!v.umb||Array.isArray(v.umb.configs)&&v.umb.configs.every(c=>c.id&&c.name&&c.ref&&['port','stbd','any'].includes(c.bell)&&Array.isArray(c.rows)&&c.rows.length&&c.rows.every((x,i)=>Array.isArray(x)&&isFinite(x[0])&&(x[1]===null||typeof x[1]==='number'&&x[1]>0)&&(!i||x[0]>c.rows[i-1][0])))));
 function importText(txt){let p;try{p=JSON.parse(txt)}catch(e){toast('That file is not an OnPanel profile');return}
   if(p&&p.kind==='air'){toast('That is an air rules file. Load it on the Air screen, under Air rules.');return}
-  if(!p||p.v!==1||!p.pp||!p.tables){toast('That file is not an OnPanel profile');return}addProfile(p);paint();const air=p.air&&Object.keys(p.air.std||{}).length+Object.keys(p.air.sur||{}).length>0;toast('Loaded: '+(p.name||'profile')+(air?'. For its air tables, load the same file on the Air screen.':''))}
+  if(!p||p.v!==1||!p.pp||!p.tables){toast('That file is not an OnPanel profile');return}
+  if(!okVessels(p)){toast('The vessel data in that file is damaged. Nothing was loaded.');return}
+  if(diving()){toast('Finish the dive before loading rules');return}
+  if(p.vessels&&p.vessels.length){const same=Object.keys(P.profiles).find(k=>P.profiles[k].name===p.name);if(same){mergeVessels(same,p);paint();summary();return}
+    p.vessels.forEach((v,i)=>v.id=vid(v.name,p.vessels.slice(0,i)))}
+  addProfile(p);paint();const air=p.air&&Object.keys(p.air.std||{}).length+Object.keys(p.air.sur||{}).length>0;toast('Loaded: '+(p.name||'profile')+(air?'. For its air tables, load the same file on the Air screen.':''))}
 async function exportProfile(){const r=R();if(!r)return;const name=(r.name||'profile').replace(/[^\w\- ]+/g,'')+'.divetimes-rules.json';
   const blob=new Blob([JSON.stringify({...r,air:clone(BLANK.air)},null,1)],{type:'application/json'});const file=new File([blob],name,{type:'application/json'});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:r.name});return}}catch(e){if(e&&e.name==='AbortError')return}
@@ -393,14 +468,17 @@ async function makeCard(){await loadPdfLib();const N=nums(),r=N.r;const {jsPDF}=
   const col=c=>doc.setTextColor(...c),font=(st,sz)=>{doc.setFont('helvetica',st);doc.setFontSize(sz)};
   const sect=(y,t)=>{font('bold',10);col(GREY);doc.text(t.toUpperCase(),M,y);doc.setDrawColor(190,190,190);doc.setLineWidth(.3);doc.line(M,y+1.5,PW-M,y+1.5);col(BLK);doc.setDrawColor(0,0,0)};
   font('bold',22);col(BLK);doc.text('Dive information card',M,22);font('normal',10);col(GREY);
-  doc.text([P.job.name||null,r.name?'Rules: '+r.name:null,new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})].filter(Boolean).join('   ·   '),M,29);col(BLK);
-  doc.setLineWidth(.8);doc.line(M,33,PW-M,33);
-  let y=40;sect(y,'Diver and bell gas');y+=4;const ws=CW/4,rh=9.5;
+  doc.text([V()?V().name:null,P.job.name||null,r.name?'Rules: '+r.name:null,new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})].filter(Boolean).join('   ·   '),M,29);col(BLK);
+  const U=N.U;let y=40;if(U){font('bold',9);const bs=P.job.bellSide==='port'?'Port bell':'Starboard bell';doc.text(bs+'   ·   '+U.c.name+'   ·   '+U.c.ref,M,34);
+    if(U.none||U.over||U.short){col(RED);doc.text(U.none||'Planned umbilical is outside the drawing limits. Do not use.',M,39)}else doc.text((U.ext?'B '+U.B+' m   ·   C '+U.C+' m   ·   ':'')+'Divers tied off '+U.diver+' m   ·   Bellman tied off '+U.bellman+' m',M,39);col(BLK);y=49}
+  if(N.std&&N.need!=null&&N.std.dur<N.need){font('bold',9);col(RED);doc.text('BAILOUT TOO SHORT: '+N.std.vol+' L at '+N.std.fill+' bar covers '+(N.std.maxU??0)+' m, '+N.umb+' m planned.',M,y===40?34:44);col(BLK);y+=y===40?4:5}
+  doc.setLineWidth(.8);doc.line(M,y-7,PW-M,y-7);
+  sect(y,'Diver and bell gas');y+=4;const ws=CW/4,rh=y>45?7.8:9.5; // shorter rows when the umbilical lines are on the card, so it stays on one page
   const rows=[['DIVERS',N.d!=null?N.d+' msw':'-','BELL',N.b!=null?N.b+' msw':'-']];
   for(let i=0;i<3;i++){const a=N.dv[i],b=N.bl[i];rows.push([a?a[0].toFixed(1)+' '+a[1]:'',a?a[2]+' %':'',b?b[0].toFixed(1)+' '+b[1]:'',b?b[2]+' %':''])}
   rows.push(['CO2 MAX',N.dco2!=null?N.dco2+' ppm':'-','CO2 MAX',N.bco2!=null?N.bco2+' ppm':'-']);
   const win=N.obg?(N.obg.maxDrop!=null?Math.min(N.obg.max,N.obg.maxDrop):N.obg.max):null;
-  if(r.bailout.type==='cobra'){rows.push(['COBRA min',N.cobraMin!=null?(isFinite(N.cobraMin)?N.cobraMin+' bar':'n/a'):'-','OBG O2 min',N.obg?N.obg.min+' %':'-']);
+  if(BT()==='cobra'){rows.push(['COBRA min',N.cobraMin!=null?(isFinite(N.cobraMin)?N.cobraMin+' bar':'n/a'):'-','OBG O2 min',N.obg?N.obg.min+' %':'-']);
     rows.push(['COBRA O2',N.cobraWin?N.cobraWin.min+' to '+N.cobraWin.max+' %':'-','OBG window',N.obg?N.obg.min+' to '+win+' %':'-'])}
   else{rows.push(['Bailout min',N.std&&N.std.minP!=null?Math.ceil(N.std.minP)+' bar':'-','OBG O2 min',N.obg?N.obg.min+' %':'-']);rows.push(['','','OBG window',N.obg?N.obg.min+' to '+win+' %':'-'])}
   rows.forEach((rw,ri)=>{let x=M;const head=ri===0;rw.forEach((c,i)=>{if(head){doc.setFillColor(232,239,248);doc.rect(x,y,ws,rh,'F')}else if(i%2===1&&/optimum/.test(rw[i-1])){doc.setFillColor(225,242,230);doc.rect(x,y,ws,rh,'F')}
@@ -432,7 +510,7 @@ async function makeCard(){await loadPdfLib();const N=nums(),r=N.r;const {jsPDF}=
    r.tubes.slice(0,4).forEach((t,i)=>{const x=M+i*cw+2.5,any=t.kind!=='mbar';if(i){doc.setDrawColor(220,220,220);doc.line(M+i*cw,y+8,M+i*cw,y+th-1.5)}font('bold',8.5);col(BLK);doc.text(t.name.slice(0,26),x,y+11);
      font('bold',10);col(any?RED:BLK);doc.text(any?'ANY reading':(t.max/10)+' % max',x,y+16);font('normal',7);col(GREY);doc.text(any?'= contaminated':'scale reading',x,y+20)});col(BLK);doc.setDrawColor(0,0,0);y+=th+4}
   font('normal',7.5);col(GREY);doc.text('Backup aid only. Check every figure against your controlling procedures.',M,y);
-  const name='dive-info-card'+(P.job.diver?'-divers-'+P.job.diver+'m-bell-'+P.job.bell+'m':'')+'.pdf',blob=doc.output('blob');
+  const name='dive-info-card'+(V()?'-'+V().name.toLowerCase().replace(/[^a-z0-9]+/g,'-'):'')+(P.job.diver?'-divers-'+P.job.diver+'m-bell-'+P.job.bell+'m':'')+'.pdf',blob=doc.output('blob');
   return{blob,name,file:new File([blob],name,{type:'application/pdf'})}}
 async function shareCard(c){
   try{if(navigator.canShare&&navigator.canShare({files:[c.file]})){await navigator.share({files:[c.file],title:'Dive information card'});return}}catch(e){if(e&&e.name==='AbortError')return}
@@ -471,7 +549,7 @@ const anchor=document.getElementById('settings');anchor.parentNode.insertBefore(
 function summary(){const el=document.getElementById('plansum');if(!el)return;const r=R();
   if(!r){el.innerHTML='<p class="hint">No rules loaded yet. Open Rules to load your company profile file.</p>';return}
   const N=nums(),ck=checks(N),bad=ck.filter(c=>c[0]==='bad').length,warn=ck.filter(c=>c[0]==='warn').length;
-  el.innerHTML=`<p class="hint">Rules: <b>${esc(r.name)}</b>${N.b!=null?` · bell ${N.b} msw`:''}${N.d!=null?` · divers ${N.d} msw`:''}${N.st!=null?` · storage ${N.st} msw`:''}</p>`
+  el.innerHTML=`<p class="hint">Rules: <b>${esc(r.name)}</b>${V()?' · <b>'+esc(V().name)+'</b>':''}${N.b!=null?` · bell ${N.b} msw`:''}${N.d!=null?` · divers ${N.d} msw`:''}${N.st!=null?` · storage ${N.st} msw`:''}</p>`
    +(ck.length?`<p class="hint" style="color:${bad?'var(--crit)':warn?'var(--warn)':'var(--ok)'};font-weight:600">${bad?bad+' check'+(bad>1?'s':'')+' failing':warn?warn+' to watch':'All checks OK'}</p>`:'')}
 
 /* diver and bell detail additions */
@@ -480,10 +558,10 @@ window.DP={
     if(who==='bell')return'';
     if(N.d==null&&N.need==null)return'';const lines=[];
     if(N.need!=null)lines.push(['Required bailout',f1(N.need)+' min']);
-    if(r.bailout.type==='cobra'&&N.cobraMin!=null)lines.push(['COBRA min charge',isFinite(N.cobraMin)?N.cobraMin+' bar':'not achievable']);
+    if(BT()==='cobra'&&N.cobraMin!=null)lines.push(['COBRA min charge',isFinite(N.cobraMin)?N.cobraMin+' bar':'not achievable']);
     if(N.cobraWin)lines.push(['COBRA O2',N.cobraWin.min+'–'+N.cobraWin.max+' %']);
-    if(N.std&&N.std.minP!=null)lines.push(['Open circuit min',Math.ceil(N.std.minP)+' bar']);
-    if(N.umb!=null)lines.push(['Max umbilical',N.umb+' m']);
+    if(N.std&&N.std.minP!=null)lines.push(['Twinset min pressure',Math.ceil(N.std.minP)+' bar']);
+    if(N.umb!=null)lines.push([N.U&&N.U.ext?'Tie-off B + C':'Max umbilical',N.umb+' m']);
     return lines.length?`<div class="box"><h3>Bailout · dive plan</h3><dl>${lines.map(([a,b])=>`<div class="row"><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></div>`:''},
   open};
 
@@ -498,6 +576,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-pa]'
   if(a==='vedit'){vEdit=true;paint();return}
   if(a==='vdone'){vEdit=false;paint();return}
   if(a==='goto'){const k=b.dataset.k;if(!sec.querySelector('#'+k)){vEdit=true;paint()}const el=sec.querySelector('#'+k);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(()=>el.focus({preventScroll:true}),250)}return}
+  if(a==='bellside'){P.job.bellSide=b.dataset.v;if(!cfgsFor(b.dataset.v).some(c=>c.id===P.job.cfg)){P.job.cfg='';P.job.planC=''}psave();paint();summary();return}
+  if(a==='btype'){P.job.btype=b.dataset.v;psave();paint();summary();return}
+  if(a==='twin'){P.job.bovol=b.dataset.v;psave();paint();summary();return}
+  if(a==='addves'){const el=sec.querySelector('#pr-ves'),n=el.value.trim(),r=R();if(!n){toast('Type the vessel name first');return}if(vessels().some(v=>v.name.toLowerCase()===n.toLowerCase())){toast(n+' is already there');return}
+    if(!Array.isArray(r.vessels))r.vessels=[];r.vessels.push({id:vid(n,r.vessels),name:n});el.value='';el.blur();psave();paint();toast(n+' added. Pick it on the Plan tab.');return}
+  if(a==='delves'){if(diving()){toast('Finish the dive first');return}if(!confirm2(b,'Tap again to delete'))return;const id=b.dataset.v,r=R();if(P.vessel===id)goTo(P.active,'');delete P.vjobs[P.active+'|'+id];r.vessels=r.vessels.filter(v=>v.id!==id);psave();paint();summary();return}
   if(a==='stype'){P.job.stype=b.dataset.v;psave();paint();summary();return}
   if(a==='newjob'){if(!confirm2(b,'Tap again to clear depths'))return;['storage','sm','bell','diver','dmin','structure','lat','seabed'].forEach(k=>P.job[k]='');psave();linkMain();paint();summary();toast('Depths cleared. Vessel set-up kept.');return}
   if(a==='addbank'){P.job.banks.push({name:'Bank '+(P.job.banks.length+1),v:'',p:''});psave();paint();return}
@@ -505,7 +589,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-pa]'
   if(a==='import'){sec.querySelector('#pr-file').click();return}
   if(a==='new'){addProfile({name:'New rules'});paint();return}
   if(a==='copy'){const r=R();addProfile({...clone(r),name:r.name+' copy'});paint();toast('Copied');return}
-  if(a==='del'){if(!confirm2(b,'Tap again to delete'))return;delete P.profiles[P.active];P.active=Object.keys(P.profiles)[0]||'';psave();paint();summary();return}
+  if(a==='del'){if(!confirm2(b,'Tap again to delete'))return;if(diving()){toast('Finish the dive first');return}const gone=P.active;goTo(gone,'');delete P.profiles[gone];Object.keys(P.vjobs).forEach(k=>{if(k.startsWith(gone+'|'))delete P.vjobs[k]});P.active=Object.keys(P.profiles)[0]||'';psave();paint();summary();return}
   if(a==='export'){exportProfile();return}
   if(a==='tbl'){const k=b.dataset.k,ta=sec.querySelector(`[data-tbl="${k}"]`),err=loadTable(k,ta.value);if(err){toast(err);return}psave();paint();toast('Table loaded');return}
   if(a==='tblclear'){if(!confirm2(b,'Tap again'))return;const k=b.dataset.k,r=R();if(k==='cobraDur'){r.tables.cobraDur=[];r.tables.cobraP=[]}else r.tables[k]=[];psave();paint();return}
@@ -514,7 +598,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-pa]'
 },true);
 sec.addEventListener('change',e=>{const el=e.target;
   if(el.id==='pr-file'){const f=el.files&&el.files[0];if(!f)return;f.text().then(importText);el.value='';return}
-  if(el.dataset.pa==='act'){P.active=el.value;psave();paint();summary();return}
+  if(el.dataset.pa==='act'||el.dataset.pa==='vessel'){if(diving()){toast('Finish the dive before changing vessel or rules');el.value=el.dataset.pa==='act'?P.active:P.vessel;return}
+    if(el.dataset.pa==='act')goTo(el.value,'');else goTo(P.active,el.value);vEdit=false;const nb=num(P.job.bell);state.info.depth=nb!=null?String(nb):'';save();if(typeof renderInfo==='function')renderInfo();el.blur();paint();summary();return}
+  if(el.dataset.pa==='cfg'){P.job.cfg=el.value;P.job.planC='';psave();el.blur();paint();summary();return}
   if(el.dataset.pr){const r=R();setp(r,el.dataset.pr,el.value);psave();if(el.dataset.pr==='name')summary();return}
   if(el.dataset.rf){const r=R(),v=el.value.trim();const n=v===''?null:num(v);if(v!==''&&n==null){toast('Numbers only');el.value=getp(r,el.dataset.rf)??'';return}setp(r,el.dataset.rf,n);psave();return}
   if(el.dataset.rr){R().refs[el.dataset.rr]=el.value.trim();psave();return}});

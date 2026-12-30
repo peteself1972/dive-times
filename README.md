@@ -28,3 +28,9 @@ Install on Android: open the link in Chrome, then ⋮ menu → **Add to Home scr
 ## Third-party
 
 - `pdfjs/`: [pdf.js](https://github.com/mozilla/pdf.js) 4.10.38 by Mozilla, Apache 2.0 licence (see `pdfjs/LICENSE`). Used only to show the dive information card on screen.
+
+## Vessels
+
+- Vessels sit inside the company rules profile (`vessels` in the rules file). Each has its own bell set-up, optional umbilical drawing tables, and its own depths on the device.
+- Loading a file with vessels for a company already on the device adds or updates the vessels and leaves the rules alone.
+- Umbilical tables use the next shallowest depth row, never a value in between. No company or vessel data belongs in this repo.
